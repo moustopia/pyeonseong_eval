@@ -1,0 +1,209 @@
+/* =============================================================================
+ *  신규 작품 롱리스트 — 페이지 전용 보강 스타일
+ *  공통: style.css + longlist_eval.css. 여기서는 롱리스트 고유 요소만,
+ *  사이트의 에디토리얼(종이·잉크) 톤을 그대로 유지하며 절제되게 정의한다.
+ * ========================================================================== */
+
+/* 안내 문단 — 헤드라인 아래 리드 */
+.nl-note {
+  margin: 2px 0 4px;
+  font-size: 14px;
+  color: var(--ink-soft);
+  line-height: 1.7;
+  white-space: nowrap;     /* 한 줄 유지(줄바꿈 금지) */
+  overflow-x: auto;        /* 좁은 화면에서 넘치면 가로 스크롤 */
+}
+.nl-note b { color: var(--ink); font-weight: 600; }
+
+/* 검색 입력 — .ms-btn / select 와 동일 룩으로 정렬 */
+.filterbar .nl-search input[type="search"] {
+  font-family: var(--sans);
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 9px 12px;
+  min-width: 220px;
+  background: var(--surface-2);
+  color: var(--ink);
+  outline: none;
+  box-shadow: var(--sh-sm);
+  transition: border-color .14s var(--ease), box-shadow .14s var(--ease);
+}
+.filterbar .nl-search input::placeholder { color: var(--muted); }
+.filterbar .nl-search input:hover { border-color: var(--muted); }
+.filterbar .nl-search input:focus { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+
+/* ============================ 평가 숏리스트 올리기 바 ============================ */
+.promote-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 6px 0 12px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: var(--sh-sm);
+}
+.promote-bar .pb-count { font-size: 13px; font-weight: 600; color: var(--ink); }
+.promote-bar .pb-status { font-size: 12px; color: var(--muted); }
+.promote-bar .pb-status.ok  { color: var(--green); font-weight: 600; }
+.promote-bar .pb-status.err { color: var(--amber); font-weight: 600; }
+.promote-bar .pb-actions { margin-left: auto; display: flex; gap: 8px; }
+
+/* 선택 칸 + 올림 칩 */
+.prom-chip {
+  display: inline-block;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .14s var(--ease);
+}
+.prom-chip:hover { background: var(--amber); }   /* 내리기 신호 */
+table.long tbody tr.row.promoted td { opacity: 0.62; }
+table.long tbody tr.row.promoted td.c-sel { opacity: 1; }   /* 내리기 버튼은 또렷하게 */
+table.long td.c-sel, table.long th.c-sel {
+  text-align: center;
+  padding-left: 4px; padding-right: 4px;
+  overflow: visible;          /* '올림 ✕' 칩이 잘리지 않도록 */
+}
+table.long input.row-sel, #selAll { width: 15px; height: 15px; cursor: pointer; accent-color: var(--green); }
+
+/* ============================ 표 ============================ */
+table.long { table-layout: fixed; }
+table.long col.c-sel   { width: 66px; }
+table.long col.c-no    { width: 44px; }
+table.long col.c-grp   { width: 92px; }
+table.long col.c-cat   { width: 102px; }
+table.long col.c-nat   { width: 118px; }
+table.long col.c-date  { width: 108px; }
+table.long col.c-genre { width: 138px; }
+table.long col.c-src   { width: 76px; }
+
+table.long thead th {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  padding: 13px 12px;
+}
+table.long thead th.sortable { cursor: pointer; user-select: none; transition: color .14s var(--ease); }
+table.long thead th.sortable:hover { color: var(--green); }
+table.long thead th .arw { color: var(--amber); margin-left: 4px; font-size: 9px; }
+
+table.long tbody td {
+  padding: 12px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+table.long tbody td.c-title { white-space: normal; }
+table.long tbody td.c-no { font-family: var(--mono); color: var(--muted); font-size: 12px; }
+table.long tbody td.c-date { font-family: var(--mono); font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+table.long tbody td.c-nat,
+table.long tbody td.c-genre { color: var(--ink-soft); font-size: 12.5px; }
+table.long tbody td.c-cat { color: var(--ink-soft); font-size: 12.5px; }
+table.long tbody td.c-title { font-weight: 600; font-size: 14px; letter-spacing: -0.005em; }
+table.long tbody td.c-title .chev { color: var(--muted); font-size: 9px; margin-right: 3px; }
+
+/* 펼친 행 강조 */
+table.long tbody tr.row.open td { background: var(--green-soft); }
+
+/* ---- 그룹 배지: 컬러 도트 + 차분한 텍스트(레인보우 지양) ---- */
+.gp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.gp::before {
+  content: "";
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.gp.g-영상   { color: #2f5d44; } .gp.g-영상::before   { background: #2f5d44; }
+.gp.g-공연   { color: #9a6a2f; } .gp.g-공연::before   { background: #9a6a2f; }
+.gp.g-전시   { color: #6f5688; } .gp.g-전시::before   { background: #6f5688; }
+.gp.g-스포츠 { color: #356b86; } .gp.g-스포츠::before { background: #356b86; }
+.gp.g-도서   { color: #7a5230; } .gp.g-도서::before   { background: #7a5230; }
+.gp.g-문화\·축제 { color: #b14a3f; } .gp.g-문화\·축제::before { background: #b14a3f; }
+.gp.g-게임   { color: #3a7053; } .gp.g-게임::before   { background: #3a7053; }
+
+/* 신규(검증반영) 배지 — 앰버 솔리드(절제) */
+.src-new {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: #fff;
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+.src-new.mini { margin: 0; padding: 0 6px; }
+td.c-src .src-tag { font-size: 11.5px; color: var(--muted); }
+td.c-src .src-tag.new { color: var(--amber); font-weight: 700; }
+
+/* ---- 상세: 해시태그 칩 ---- */
+.detail-grid h4:not(:first-child) { margin-top: 18px; }
+.muted-note { color: var(--muted); font-size: 13px; }
+.tag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.tag-chips span {
+  background: var(--green-soft);
+  border: 1px solid #cfe3d6;
+  color: var(--green);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+/* ============================ 표 아래 (페이저 + 안내) ============================ */
+.nl-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.nl-pager { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.nl-pager .pg-info { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.nl-pager .btn { padding: 7px 13px; font-size: 12px; }
+
+.lle-hint {
+  flex: 1 1 360px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.75;
+  text-align: right;
+}
+.lle-hint b { color: var(--ink-soft); }
+.lle-hint b.new-badge { color: #fff; }
+.dot-sep { display: inline-block; }
+.dot-sep::before { content: "·"; margin: 0 7px; color: var(--line); }
+
+/* ---- 반응형 (공통 760px 기준) ---- */
+@media (max-width: 880px) {
+  table.long tbody td.c-cat, table.long thead th.c-cat,
+  table.long tbody td.c-genre, table.long thead th.c-genre { display: none; }
+  .lle-hint { text-align: left; }
+  .nl-foot { justify-content: center; }
+}
+@media (max-width: 600px) {
+  table.long tbody td.c-nat, table.long thead th.c-nat { display: none; }
+}

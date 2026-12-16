@@ -354,3 +354,27 @@ h1 { text-wrap: balance; }
   .brand img { height: 16px; }
   .brand-name { margin-left: 12px; padding-left: 12px; line-height: 18px; }
 }
+
+.pr-group { display: inline-flex; align-items: center; gap: 18px; padding-left: 18px; position: relative; }
+.pr-group::before { content: ""; position: absolute; left: 0; top: 50%; width: 1px; height: 16px; margin-top: -8px; background: var(--line); }
+
+.fgroup[hidden] { display: none; }
+@media (max-width: 820px) {
+  .periods { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 14px; margin-left: -16px; margin-right: -16px; padding: 0 16px; }
+  .periods::-webkit-scrollbar { display: none; }
+  .pr, .pr-group { flex: none; } .pr-group { gap: 14px; padding-left: 14px; }
+}
+
+/* 지난 달에는 고를 것이 없으므로 체크박스 칸을 없앤다 */
+table.long.no-sel .c-sel { display: none; }
+table.long.no-sel thead th.c-no { border-top-left-radius: var(--r); }
+@media (min-width: 821px) {
+  table.long.no-sel col.c-no { width: 62px; }
+  table.long.no-sel th.c-no, table.long.no-sel td.c-no { padding-left: 24px; }
+}
+@media (max-width: 820px) {
+  table.long.no-sel tbody tr.row { grid-template-columns: auto auto minmax(0, 1fr) auto; padding-left: 16px; }
+  table.long.no-sel tbody tr.row td.c-sel { display: none; }
+  table.long.no-sel tbody tr.row td.c-title { grid-column: 1 / 4; }
+  table.long.no-sel tbody tr.row td.c-score { grid-column: 4; }
+}

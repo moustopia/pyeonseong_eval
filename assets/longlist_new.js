@@ -40,20 +40,21 @@
   register(WORKS);
   SC.add(window.LONGLIST_DATASETS); SC.loadLocal(); rescore(WORKS);
 
-  // 시기 전환: "" = 앞으로 공개, "2026-11" = 그 달에 이미 공개된 작품
+  // 달 전환: "" = 공개 예정 전체, "2026-12" = 그 달 작품 모두(지난 작품 파일 + 본 목록)
   function setPeriod(ym) {
     function go(list) {
       WORKS = list; state.period = ym; state.page = 1; state.open = {}; selSet.clear();
-      monthSet.clear(); if (ym) { state.view = state.view === "new" ? "all" : state.view; }
+      monthSet.clear(); if (ym && ym < window.EvalPast.now && state.view === "new") state.view = "all";
       rebuildFilterOptions(); renderTabs(); render();
     }
-    if (!ym) return go(CURRENT);
+    var mine = CURRENT.filter(function (w) { return !ym || w.공개월 === ym; });
+    if (!ym || ym > window.EvalPast.now) return go(mine);
     document.getElementById("count").textContent = "불러오는 중…";
     Promise.all([window.EvalPast.load("past_longlist.js"), window.EvalPast.load("past_data.js")]).then(function () {
       if (!window.PAST_LONGLIST._ready) {
         register(window.PAST_LONGLIST); SC.add(window.PAST_DATASETS); rescore(window.PAST_LONGLIST); window.PAST_LONGLIST._ready = true;
       }
-      go(window.PAST_LONGLIST.filter(function (w) { return w.공개월 === ym; }));
+      go(window.PAST_LONGLIST.filter(function (w) { return w.공개월 === ym; }).concat(mine));
     }).catch(function () { render(); document.getElementById("count").textContent = "지난 작품을 불러오지 못했습니다. 새로고침해 주세요."; });
   }
 
@@ -135,9 +136,9 @@
   function viewTest() { return VIEWS.filter(function (v) { return v.key === state.view; })[0].test; }
   function renderViews() {
     var base = applyFilters(true);
-    document.getElementById("periods").innerHTML = window.EvalPast.chipsHTML(state.period);
+    document.getElementById("periods").innerHTML = window.EvalPast.chipsHTML(state.period, CURRENT.map(function (w) { return w.공개월; }));
     document.getElementById("quickViews").innerHTML = VIEWS.map(function (v) {
-      if (state.period && v.key === "new") return "";
+      if (state.period && state.period < window.EvalPast.now && v.key === "new") return "";
       var on = state.view === v.key;
       return '<button type="button" class="qv' + (on ? " on" : "") + '" data-view="' + v.key + '" aria-pressed="' + on + '">' + v.label +
         ' <span class="qv-n">' + base.filter(v.test).length.toLocaleString("ko") + "</span></button>";
@@ -146,6 +147,19 @@
     document.getElementById("filterN").textContent = n || "";
     document.getElementById("resetBtn").hidden = !(n || state.q || state.view !== "all");
     document.getElementById("f-sort").value = state.sortKey;
+  }
+  // 날짜 비교용: 일이 정해지지 않은 작품은 그 달의 맨 뒤, 날짜가 없으면 맨 끝
+  function dayKey(w) {
+    var m = String(w.공개일 || "").match(/(\d{4})[.\-](\d{1,2})(?:[.\-](\d{1,2}))?/);
+    return m ? +m[1] * 10000 + +m[2] * 100 + (m[3] ? +m[3] : 99) : 99999999;
+  }
+  function dayCmp(a, b) { return dayKey(a) - dayKey(b); }
+  function scoreCmp(a, b) { return (b._score == null ? -1 : b._score) - (a._score == null ? -1 : a._score); }
+  function dayText(w) {
+    var k = dayKey(w);
+    if (k === 99999999) return "미정";
+    var mm = Math.floor(k / 100) % 100, dd = k % 100;
+    return dd === 99 ? mm + "월 (일 미정)" : mm + "/" + dd;
   }
   function applyFilters(anyView) {
     var inView = anyView === true ? null : viewTest();
@@ -167,12 +181,11 @@
       out = out.slice().sort(function (a, b) {
         if (k === "점수") {   // 높은 순. 평가 전은 항상 뒤로, 점수가 같으면 공개일 빠른 순
           if (a._score == null || b._score == null) { if (a._score !== b._score) return a._score == null ? 1 : -1; }
-          else if (a._score !== b._score) return (b._score - a._score) * dir;
-          return (a.정렬일 || "9") < (b.정렬일 || "9") ? -1 : (a.정렬일 || "9") > (b.정렬일 || "9") ? 1 : a.번호 - b.번호;
+          else if (a._score !== b._score) return b._score - a._score;
+          return dayCmp(a, b) || window.EvalCats.byName(a.제목, b.제목);
         }
-        var av = a[k] || "", bv = b[k] || "";
-        var c = k === "정렬일" ? (av < bv ? -1 : av > bv ? 1 : 0) : String(av).localeCompare(String(bv), "ko");
-        return c * dir;
+        if (k === "정렬일") return dayCmp(a, b) * dir || scoreCmp(a, b) || window.EvalCats.byName(a.제목, b.제목);   // 같은 날이면 점수 높은 순
+        return window.EvalCats.byName(a.제목, b.제목) * dir;
       });
     }
     return out;
@@ -241,7 +254,8 @@
   /* ---------- 그룹 탭 (.cat-tab — 다른 페이지와 동일) ---------- */
   function renderTabs() {
     var tabs = document.getElementById("grpTabs");
-    var groups = GROUPS.map(function (g) { return { key: g, count: WORKS.filter(function (w) { return w._cat === g; }).length }; });
+    var groups = GROUPS.map(function (g) { return { key: g, count: WORKS.filter(function (w) { return w._cat === g; }).length }; })
+      .filter(function (g) { return g.count || g.key === state.group || window.EvalCats.LIST.indexOf(g.key) >= 0; });   // 8개 밖의 탭은 작품이 있을 때만
     var html = '<button type="button" class="cat-tab' + (state.group === "전체" ? " active" : "") +
       '" data-g="전체">전체 <span class="cat-n">' + WORKS.length + "</span></button>";
     groups.forEach(function (g) {
@@ -319,7 +333,7 @@
       var pid = (w.제목 || "").trim();
       var isProm = promotedSet.has(pid);
       var isSel = selSet.has(id);
-      var selCell = state.period ? '<td class="c-sel"></td>' : isProm
+      var selCell = w._past ? '<td class="c-sel"></td>' : isProm
         ? '<td class="c-sel"><button type="button" class="prom-chip" data-id="' + id + '" title="' + esc((promotedBy[pid] ? promotedBy[pid] + " 올림 · " : "") + "클릭하면 숏리스트에서 내립니다") + '">올림 ✕</button>' +
             (promotedBy[pid] ? '<span class="prom-by">' + esc(promotedBy[pid]) + "</span>" : "") + "</td>"
         : '<td class="c-sel"><input type="checkbox" class="row-sel" aria-label="' + esc(pid) + ' 선택" data-id="' + id + '"' + (isSel ? " checked" : "") + " /></td>";
@@ -332,13 +346,14 @@
           (isFresh ? '<span class="new-badge" title="직전 배포에 없던 신규 항목">신규</span>' : "") + "</td>" +
         '<td class="c-score">' + (w._score == null ? '<span class="none">평가 전</span>' : w._score.toFixed(2)) + "</td>" +
         '<td class="c-nat">' + esc(window.EvalPlaces.label(w)) + "</td>" +
-        '<td class="c-date">' + esc(w.공개일 || "-") + "</td>" +
+        '<td class="c-date">' + esc(dayText(w)) + "</td>" +
         '<td class="c-genre">' + esc(w.장르 || "-") + "</td>" +
         '<td class="c-src"><span class="src-tag">' + sourceOf(w) + "</span></td>" +
         "</tr>";
       if (isOpen) html += '<tr class="detail"><td colspan="' + span + '">' + detailHTML(w) + "</td></tr>";
     });
     tbody.innerHTML = html;
+    document.querySelector("table.long").classList.toggle("no-sel", !!state.period && state.period < window.EvalPast.now);
 
     [].slice.call(tbody.querySelectorAll("tr.row")).forEach(function (tr) {
       tr.addEventListener("click", function (e) {
@@ -377,7 +392,7 @@
   function syncSelAll(slice) {
     var box = document.getElementById("selAll");
     if (!box) return;
-    var selectable = slice.filter(function (w) { return !promotedSet.has((w.제목 || "").trim()); });
+    var selectable = slice.filter(function (w) { return !w._past && !promotedSet.has((w.제목 || "").trim()); });
     var chosen = selectable.filter(function (w) { return selSet.has(w.번호); });
     box.checked = selectable.length > 0 && chosen.length === selectable.length;
     box.indeterminate = chosen.length > 0 && chosen.length < selectable.length;
@@ -438,7 +453,7 @@
     var n = selSet.size;
     var cnt = document.getElementById("pbCount");
     var btn = document.getElementById("promoteBtn");
-    document.getElementById("promoteBar").hidden = !!state.period;   // 지난 작품은 올리지 않는다
+    document.getElementById("promoteBar").hidden = !!state.period && state.period < window.EvalPast.now;   // 지난 작품은 올리지 않는다
     if (cnt) cnt.textContent = n ? (n.toLocaleString("ko") + "개 선택") : "올릴 작품을 골라 주세요";
     document.getElementById("promoteBar").classList.toggle("on", n > 0);
     if (btn) btn.disabled = n === 0 || !sbEnabled;
@@ -527,7 +542,7 @@
     [].slice.call(document.querySelectorAll("th.sortable")).forEach(function (th) {
       th.addEventListener("click", function () {
         var k = th.getAttribute("data-sort");
-        if (state.sortKey === k) state.sortDir = -state.sortDir; else { state.sortKey = k; state.sortDir = 1; }
+        if (state.sortKey === k) state.sortDir = k === "점수" ? 1 : -state.sortDir; else { state.sortKey = k; state.sortDir = 1; }
         state.page = 1; render();
       });
     });
@@ -548,7 +563,7 @@
     if (selAll) selAll.addEventListener("change", function () {
       var slice = applyFilters().slice((state.page - 1) * PAGE_SIZE, (state.page - 1) * PAGE_SIZE + PAGE_SIZE);
       slice.forEach(function (w) {
-        if (promotedSet.has((w.제목 || "").trim())) return;
+        if (w._past || promotedSet.has((w.제목 || "").trim())) return;
         if (selAll.checked) selSet.add(w.번호); else selSet.delete(w.번호);
       });
       render();

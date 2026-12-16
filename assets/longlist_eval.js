@@ -115,15 +115,20 @@
       works: works
     };
   }
-  // 시기: "" = 앞으로 공개(본 목록), "2026-11" = 그 달에 이미 공개된 작품(past_data.js)
+  // 달: "" = 공개 예정 전체(본 목록), "2026-12" = 그 달 작품 모두(past_data.js + 본 목록)
   var period = "";
+  function startMonths() {
+    var out = [];
+    BASE_DATASETS.forEach(function (ds) { ds.works.forEach(function (w) { out.push(w[ds.opendateField]); }); });
+    return out;
+  }
   function setPeriod(ym) {
     function go() {
       period = ym; shown = PAGE; openSet = {};
-      if (ym && view === "soon" || ym && view === "new") view = "all";
+      if (ym && view === "soon" || ym && ym < window.EvalPast.now && view === "new") view = "all";
       assembleDatasets(); buildTabs(); loadDataset(activeIdx < DATASETS.length ? activeIdx : 0);
     }
-    if (!ym) return go();
+    if (!ym || ym > window.EvalPast.now) return go();
     countEl.textContent = "불러오는 중…";
     window.EvalPast.load("past_data.js").then(go, function () { countEl.textContent = "지난 작품을 불러오지 못했습니다. 새로고침해 주세요."; });
   }
@@ -131,7 +136,7 @@
   // 작품이 아직 없는 카테고리(음악)도 탭은 둔다. 게임처럼 8개 밖의 작품이 올라오면 그 이름의 탭이 뒤에 생긴다.
   function assembleDatasets() {
     var cats = window.EvalCats, bucket = {}, order = cats.LIST.slice();
-    (period ? window.PAST_DATASETS : BASE_DATASETS).forEach(function (ds) {
+    BASE_DATASETS.concat(period && period <= window.EvalPast.now ? window.PAST_DATASETS : []).forEach(function (ds) {
       ds.works.forEach(function (w) {
         if (period && String(w[ds.opendateField] || "").indexOf(period) !== 0) return;
         var c = cats.of(w, ds.key);
@@ -538,9 +543,9 @@
   function viewOf(key) { return VIEWS.filter(function (v) { return v.key === key; })[0] || VIEWS[0]; }
   function buildViews() {
     var base = filteredIndices(), logged = !!ER.current();
-    document.getElementById("periods").innerHTML = window.EvalPast.chipsHTML(period);
+    document.getElementById("periods").innerHTML = window.EvalPast.chipsHTML(period, startMonths());
     document.getElementById("quickViews").innerHTML = VIEWS.map(function (v) {
-      if (period && (v.key === "new" || v.key === "soon")) return "";
+      if (period && (v.key === "soon" || v.key === "new" && period < window.EvalPast.now)) return "";
       if (v.key === "done" && !logged) return "";
       var n = (v.mine && !logged) ? "" : base.filter(v.test).length;
       return '<button type="button" class="qv' + (view === v.key ? " on" : "") + '" data-view="' + v.key + '" aria-pressed="' + (view === v.key) + '">' +
@@ -698,6 +703,7 @@
   }
   // 시작일 빠른 순: 앞으로 시작할 것 → 이미 시작한 것 → 날짜 미정
   function dateRank(i) {
+    if (period) { var p = startOf(DATA[i]); return p.length === 7 ? p + "-99" : p || "9"; }   // 달을 고르면 1일부터 차례로
     var d = startOf(DATA[i]), today = isoToday();
     if (!d) return "3";
     if (d.length === 7) return (d < today.slice(0, 7) ? "2" : "1") + d + "-99";
@@ -705,7 +711,7 @@
   }
   function sorted(idxs) {
     if (sortKey === "date") return idxs.sort(function (a, b) { var x = dateRank(a), y = dateRank(b); return x < y ? -1 : x > y ? 1 : cmpTotal(a, b); });
-    if (sortKey === "name") return idxs.sort(function (a, b) { return String(DATA[a].콘텐츠명).localeCompare(String(DATA[b].콘텐츠명), "ko"); });
+    if (sortKey === "name") return idxs.sort(function (a, b) { return window.EvalCats.byName(DATA[a].콘텐츠명, DATA[b].콘텐츠명); });
     return idxs.sort(cmpTotal);
   }
 

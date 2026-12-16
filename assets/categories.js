@@ -28,20 +28,29 @@
     if (source === "빅이벤트" || source === "문화·축제") return "글로벌 이벤트";
     return source;             // 공연·전시·음악·도서·스포츠 그대로. 게임처럼 8개 밖이면 그 이름으로 탭이 하나 더 생긴다
   }
-  window.EvalCats = { LIST: LIST, of: of };
+  // 이름순: 앞에 붙은 [기관명]·(머리말)·따옴표는 빼고 실제 제목으로 줄 세운다
+  function nameKey(s) {
+    s = String(s || "").trim();
+    var t = s.replace(/^(?:\s*(?:\[[^\]]*\]|\([^)]*\)))+/, "").replace(/^[^0-9A-Za-z\u3131-\uD7A3]+/, "");
+    return t || s;
+  }
+  function byName(a, b) { return nameKey(a).localeCompare(nameKey(b), "ko", { numeric: true }); }
+  window.EvalCats = { LIST: LIST, of: of, byName: byName };
 
   /* ---------- 지난 작품 (이번 달 어제까지 + 앞의 두 달) ----------
    * 공개일이 지나면 본 목록에서 빠지므로 build_past.py 가 따로 만든 파일에서 읽는다. 고를 때만 불러온다. */
   var now = new Date(), got = {};
   function ymOf(back) { var d = new Date(now.getFullYear(), now.getMonth() - back, 1); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2); }
   window.EvalPast = {
-    chipsHTML: function (cur) {
-      var opts = [["", "앞으로 공개"]];
-      if (now.getDate() > 1) opts.push([ymOf(0), (now.getMonth() + 1) + "월 지난 작품"]);
-      [1, 2].forEach(function (b) { opts.push([ymOf(b), +ymOf(b).slice(5) + "월"]); });
-      return '<span class="pr-label">시기</span>' + opts.map(function (o) {
-        return '<button type="button" class="pr' + (o[0] === cur ? " on" : "") + '" data-ym="' + o[0] + '" aria-pressed="' + (o[0] === cur) + '">' + o[1] + "</button>";
-      }).join("");
+    now: ymOf(0),
+    // 달 고르기: 공개 예정 전체 | 10월 11월 12월 1월 … (앞의 두 달 + 자료가 있는 앞으로의 달). 이번 달은 이미 나온 것까지 모두 보여 준다
+    chipsHTML: function (cur, dates) {
+      var ms = [ymOf(2), ymOf(1), ymOf(0)];
+      dates.forEach(function (d) { d = String(d || "").replace(/\./g, "-").slice(0, 7); if (/^\d{4}-\d{2}$/.test(d) && d > ymOf(0) && ms.indexOf(d) < 0) ms.push(d); });
+      function btn(ym, label) {
+        return '<button type="button" class="pr' + (ym === cur ? " on" : "") + '" data-ym="' + ym + '" aria-pressed="' + (ym === cur) + '">' + label + "</button>";
+      }
+      return btn("", "공개 예정 전체") + '<span class="pr-group">' + ms.sort().map(function (m) { return btn(m, +m.slice(5) + "월"); }).join("") + "</span>";
     },
     load: function (file) {
       return got[file] = got[file] || new Promise(function (ok, no) {

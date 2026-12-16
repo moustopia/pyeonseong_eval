@@ -6,9 +6,9 @@
 <title>롱리스트 — 편성회의 Agent</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216z" />
-<link rel="stylesheet" href="assets/longlist_new.css?v=20261216z" />
-<link rel="stylesheet" href="assets/ux.css?v=20261216z" />
+<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zd" />
+<link rel="stylesheet" href="assets/longlist_new.css?v=20261216zd" />
+<link rel="stylesheet" href="assets/ux.css?v=20261216zd" />
 </head>
 <body>
 <header class="topbar">
@@ -41,8 +41,8 @@
   <!-- 그룹 전환 탭 -->
   <div class="cat-tabs" id="grpTabs"></div>
 
-  <!-- 시기: 앞으로 공개 / 지난 달 -->
-  <div class="periods" id="periods" role="group" aria-label="시기"></div>
+  <!-- 달 고르기 -->
+  <div class="periods" id="periods" role="group" aria-label="달 고르기"></div>
 
   <!-- 빠른 보기 -->
   <div class="quick" id="quickViews" role="group" aria-label="빠른 보기"></div>
@@ -75,7 +75,7 @@
         <div class="ms-panel" id="ms-nat-panel" hidden></div>
       </div>
     </div>
-    <div class="fgroup"><span class="flabel">공개월</span>
+    <div class="fgroup" hidden><span class="flabel">공개월</span>
       <div class="ms" id="ms-month">
         <button type="button" class="ms-btn" id="ms-month-btn" aria-haspopup="true" aria-expanded="false">전체</button>
         <div class="ms-panel" id="ms-month-panel" hidden></div>
@@ -128,7 +128,7 @@
     <div class="nl-pager" id="pager"></div>
     <div class="lle-hint">
       <p>작품을 누르면 줄거리, 출연, 링크가 펼쳐집니다.</p>
-      <p>신규는 지난 배포에 없던 작품입니다. 공개일이 지난 작품은 위의 시기에서 달을 골라 볼 수 있습니다.</p>
+      <p>신규는 지난 배포에 없던 작품입니다. 공개 예정 전체에는 아직 나오지 않은 작품만 있습니다. 달을 고르면 그 달 작품이 모두 나옵니다.</p>
     </div>
   </div>
   <div class="empty" id="empty" style="display:none">조건에 맞는 작품이 없습니다.</div>
@@ -156,9 +156,9 @@
 <script src="longlist_data.js?v=20261216f"></script>
 <script src="longlist_new_data.js?v=20261216f"></script>
 <script src="assets/common.js?v=20260713a"></script>
-<script src="assets/categories.js?v=20261216z"></script>
-<script src="assets/evaluators.js?v=20261216z"></script>
-<script src="assets/scores.js?v=20261216z"></script>
-<script src="assets/longlist_new.js?v=20261216z"></script>
+<script src="assets/categories.js?v=20261216zd"></script>
+<script src="assets/evaluators.js?v=20261216zd"></script>
+<script src="assets/scores.js?v=20261216zd"></script>
+<script src="assets/longlist_new.js?v=20261216zd"></script>
 </body>
 </html>

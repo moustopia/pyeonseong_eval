@@ -147,7 +147,7 @@
     DATASETS.concat(window.PAST_DATASETS || []).forEach(function (ds) {
       (ds.works || []).forEach(function (w) {
         var dv = dateVal(ds, w);
-        FLAT.push({ name: w.콘텐츠명, 분야: window.EvalCats.of(w, ds.key), 카테고리: catLabel(ds, w), date: dv, w: w });
+        FLAT.push({ name: w.콘텐츠명, 분야: window.EvalCats.base(w, ds.key), 탭: window.EvalCats.of(w, ds.key), 카테고리: catLabel(ds, w), date: dv, w: w });
       });
     });
   }
@@ -294,7 +294,7 @@
     if (!c) return '<button type="button" class="pp-cell is-empty" data-k="' + key + '" aria-haspopup="dialog" aria-label="' + attr(label + " 빈자리, 작품 고르기") + '">빈자리</button>';
     return '<button type="button" class="pp-cell" data-k="' + key + '" aria-haspopup="dialog">' +
       '<span class="pp-name" title="' + attr(c.it.name) + '">' + esc(c.it.name) + "</span>" +
-      '<span class="pp-meta"><b>' + fmt2(c.it.total) + "</b><span>" + esc(c.it.분야) + "</span><span>" + esc(openDisplay(String(c.it.date).slice(0, 10))) + "</span></span>" +
+      '<span class="pp-meta"><b>' + fmt2(c.it.total) + "</b><span>" + esc(c.it.탭) + "</span><span>" + esc(openDisplay(String(c.it.date).slice(0, 10))) + "</span></span>" +
       (c.manual ? '<span class="pp-tag hand">직접 고름</span>' : "") + (c.linked && !c.manual ? '<span class="pp-tag">메인 테마 이어 가기</span>' : "") + "</button>";
   }
   function render() {
@@ -362,7 +362,7 @@
     var pl = PP.PLATFORMS.filter(function (p) { return p.id === slot.p; })[0];
     var h = '<div class="pd-top"><p>' + esc(pl.name + " " + slot.name) + "<span>" + wkLabel(wk) + " (" + wk.range + ')</span></p><button type="button" class="linkbtn" data-act="close">닫기</button></div>';
     if (c && c.list) {
-      h += '<h2 id="cellTitle">이번 주 신작 ' + c.list.length + '편</h2><ol class="pd-list">' + c.list.map(function (r) { return "<li><b>" + fmt2(r.it.total) + "</b><span>" + esc(r.it.name) + "</span><em>" + esc(r.it.분야 + " " + openDisplay(String(r.it.date).slice(0, 10))) + "</em></li>"; }).join("") + "</ol>";
+      h += '<h2 id="cellTitle">이번 주 신작 ' + c.list.length + '편</h2><ol class="pd-list">' + c.list.map(function (r) { return "<li><b>" + fmt2(r.it.total) + "</b><span>" + esc(r.it.name) + "</span><em>" + esc(r.it.탭 + " " + openDisplay(String(r.it.date).slice(0, 10))) + "</em></li>"; }).join("") + "</ol>";
       dlgBody.innerHTML = h; show(); return;
     }
     var it = c && c.it;
@@ -371,7 +371,7 @@
     h += '<div class="pd-src">' + aiTag(c) + '</div><h2 id="cellTitle">' + (it ? esc(it.name) : c && c.off ? "쉬어 감" : "빈자리") + "</h2>";
         if (it) {
       h += '<p class="pd-meta"><b>총점 ' + fmt2(it.total) + "</b><span>" + (it.r.human != null ? "평가자 평균 " + fmt2(it.r.human) + "</span><span>" : "") + "AI " + fmt2(it.r.ai) + "</span>" +
-        "<span>" + esc(it.분야) + "</span><span>" + esc(openDisplay(it.date)) + "</span></p>";
+        "<span>" + esc(it.탭) + "</span><span>" + esc(openDisplay(it.date)) + "</span></p>";
       h += "<h3>이 자리에 넣은 이유</h3><ul class=\"pd-why\">" + (c.manual ? "<li>" + (OVER[key] && OVER[key].by ? esc(OVER[key].by) + " 님이 골라 넣음" : "직접 골라 넣음") + "</li>" : "") + (c.why || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + (!c.manual && !(c.why || []).length ? "<li>이 자리에 맞는 작품 중 총점이 가장 높음</li>" : "") + "</ul>";
       h += "<details><summary>AI 평가사유</summary>" + aiReasonLines(it.w.평가사유) + "</details>";
     } else if (!c) h += '<p class="pd-empty">이 주에는 기준(총점 ' + (slot.min || 5) + "점 이상)에 맞는 작품이 없습니다. 아래에서 고르거나 쉬어 가세요.</p>";
@@ -379,7 +379,7 @@
     var alts = RES.ranked(wk, slot.id).filter(function (r) { return !it || r.it.name !== it.name; }).slice(0, 6);
     h += "<h3>다른 후보</h3>" + (alts.length ? '<ul class="pd-alts">' + alts.map(function (r) {
       var at = placeOf(r.it.name);
-      return '<li><b>' + fmt2(r.it.total) + '</b><div><span class="pd-n">' + esc(r.it.name) + "</span><span>" + esc(r.it.분야 + " " + openDisplay(String(r.it.date).slice(0, 10))) + (at ? ", 지금은 " + esc(at) : "") + '</span></div><button type="button" class="btn ghost" data-act="pick" data-n="' + attr(r.it.name) + '" aria-label="' + attr(r.it.name + " 넣기") + '">넣기</button></li>';
+      return '<li><b>' + fmt2(r.it.total) + '</b><div><span class="pd-n">' + esc(r.it.name) + "</span><span>" + esc(r.it.탭 + " " + openDisplay(String(r.it.date).slice(0, 10))) + (at ? ", 지금은 " + esc(at) : "") + '</span></div><button type="button" class="btn ghost" data-act="pick" data-n="' + attr(r.it.name) + '" aria-label="' + attr(r.it.name + " 넣기") + '">넣기</button></li>';
     }).join("") + "</ul>" : '<p class="pd-empty">이 자리에 맞는 다른 작품이 없습니다.</p>');
 
     h += '<div class="pd-acts">';

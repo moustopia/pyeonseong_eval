@@ -23,7 +23,7 @@
   var promotedBy = {};             // 제목 → 올린 사람 표시명
   var ER = window.EvalRoles;
   var WORK_BY_ID = {};             // 번호 → work
-  var GROUPS = window.EvalCats.LIST.slice();   // 편성 카테고리 탭 순서(8개 + 그 밖에 있으면 뒤에)
+  var GROUPS = window.EvalCats.LIST.slice();   // 편성 카테고리 탭 순서(그 밖에 있으면 뒤에)
   var CURRENT = WORKS, SC = window.EvalScores;
   function register(list) {
     list.forEach(function (w) {
@@ -256,7 +256,7 @@
   function renderTabs() {
     var tabs = document.getElementById("grpTabs");
     var groups = GROUPS.map(function (g) { return { key: g, count: WORKS.filter(function (w) { return w._cat === g; }).length }; })
-      .filter(function (g) { return g.count || g.key === state.group || window.EvalCats.LIST.indexOf(g.key) >= 0; });   // 8개 밖의 탭은 작품이 있을 때만
+      .filter(function (g) { return g.count || g.key === state.group || window.EvalCats.LIST.indexOf(g.key) >= 0; });   // 목록 밖의 탭은 작품이 있을 때만
     var html = '<button type="button" class="cat-tab' + (state.group === "전체" ? " active" : "") +
       '" data-g="전체">전체 <span class="cat-n">' + WORKS.length + "</span></button>";
     groups.forEach(function (g) {
@@ -295,7 +295,8 @@
     html += '<div class="mx-row mine"><span class="mx-who">내 점수</span>' + SC.AXES.map(function (a) {
       return '<span class="mx-v"><input class="score-in" type="number" min="0" max="10" step="0.5" inputmode="decimal" aria-label="' + esc(w.제목 + " " + a + " 점수") +
         '" data-a="' + a + '" value="' + esc(sc[a] == null ? "" : sc[a]) + '" /></span>';
-    }).join("") + '<span class="mx-r">' + fmt2(SC.full(sc)) + "</span></div>";
+    }).join("") + '<span class="mx-r">' + fmt2(SC.full(sc)) + "</span></div>" +
+      '<label class="mx-note"><span>주관식 평가</span><textarea class="reason-in" rows="2" placeholder="자유롭게 적어 주세요" data-a="' + SC.NOTE + '">' + esc(SC.reasonsOf(w, cur)[SC.NOTE] || "") + "</textarea></label>";
     return html + '<div class="wk-up">' + upHTML(w) + "</div>";
   }
   // 숏리스트에 없는 작품만: 채우는 중이면 안내, 네 항목을 다 채우면 올리기 버튼
@@ -319,13 +320,13 @@
     var html = '<dl class="dl">' + dl + "</dl>";
     if (hit && hit.평가사유) html += '<div class="dt-sec ai"><h4>AI 평가 이유</h4>' + reasonBlocks(hit.평가사유) + "</div>";
     SC.evaluators(w).forEach(function (id) {
-      var rs = SC.reasonsOf(w, id), rows = SC.AXES.filter(function (a) { return rs[a]; });
+      var rs = SC.reasonsOf(w, id), rows = [SC.NOTE].concat(SC.AXES).filter(function (a) { return rs[a]; });
       if (id === cur || !ER.canSee(id) || !rows.length) return;
-      html += '<div class="dt-sec"><h4>' + esc(ER.name(id)) + " 평가 이유</h4>" + rows.map(function (a) { return '<div class="rsn-sec"><div class="rsn-label">' + a + '</div><div class="rsn-body">' + esc(rs[a]) + "</div></div>"; }).join("") + "</div>";
+      html += '<div class="dt-sec"><h4>' + esc(ER.name(id)) + " 평가</h4>" + rows.map(function (a) { return '<div class="rsn-sec"><div class="rsn-label">' + (a === SC.NOTE ? "주관식 평가" : a) + '</div><div class="rsn-body">' + esc(rs[a]) + "</div></div>"; }).join("") + "</div>";
     });
     if (cur) {
       var mine = SC.reasonsOf(w, cur);
-      html += '<div class="dt-sec"><h4>내 평가 이유 <small>쓰지 않아도 됩니다</small></h4><div class="rz-grid2">' + SC.AXES.map(function (a) {
+      html += '<div class="dt-sec"><h4>항목별 이유 <small>쓰지 않아도 됩니다</small></h4><div class="rz-grid2">' + SC.AXES.map(function (a) {
         return '<label class="rz-row">' + a + '<textarea class="reason-in" rows="2" data-a="' + a + '">' + esc(mine[a] || "") + "</textarea></label>";
       }).join("") + "</div></div>";
     }

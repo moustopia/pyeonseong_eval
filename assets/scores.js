@@ -5,7 +5,7 @@
  * ========================================================================== */
 (function () {
   "use strict";
-  var AXES = ["화제성", "독창성", "근접성", "영향성"], ER = window.EvalRoles;
+  var AXES = ["화제성", "독창성", "근접성", "영향성"], NOTE = "주관식", ER = window.EvalRoles;   // NOTE: 평가 이유에 함께 담는 주관식 평가
   var byKey = {}, people = {}, why = {}, edited = {};   // people: 점수, why: 평가 이유 { 작품: { 평가자: {축: 값} } }
   function norm(s) { return String(s == null ? "" : s).replace(/\s+/g, "").toLowerCase(); }
   function score(v) { if (v == null || v === "") return null; v = Number(v); return isNaN(v) || v < 0 || v > 10 ? null : v; }
@@ -46,10 +46,12 @@
   function of(box, w, id) { return Object.assign({}, (box[nameOf(w)] || {})[id]); }
   function scoresOf(w, id) { return of(people, w, id); }
   function reasonsOf(w, id) { return of(why, w, id); }
-  // 점수를 넣은 평가자
+  // 점수나 글을 넣은 평가자
   function evaluators(w) {
-    var ss = people[nameOf(w)] || {};
-    return Object.keys(ss).filter(function (id) { return ER.validId(id) && AXES.some(function (a) { return score((ss[id] || {})[a]) != null; }); });
+    var ss = people[nameOf(w)] || {}, ws = why[nameOf(w)] || {};
+    return Object.keys(Object.assign({}, ws, ss)).filter(function (id) {
+      return ER.validId(id) && (AXES.some(function (a) { return score((ss[id] || {})[a]) != null; }) || AXES.concat(NOTE).some(function (a) { return (ws[id] || {})[a]; }));
+    });
   }
   // 내 점수(people)나 평가 이유(why) 한 칸 저장: 화면 계산 + 이 브라우저(숏리스트 화면과 같은 저장소)
   function setMine(w, kind, axis, value) {
@@ -65,5 +67,5 @@
     return ER.blend(Object.keys(ss).filter(ER.validId).map(function (id) { return full(ss[id]); }), hit ? ai(hit) : null);
   }
   function total(w) { return ratings(w).total; }
-  window.EvalScores = { add: add, loadLocal: loadLocal, fetchAll: fetchAll, total: total, ratings: ratings, AXES: AXES, score: score, full: full, find: find, nameOf: nameOf, evaluators: evaluators, scoresOf: scoresOf, reasonsOf: reasonsOf, setMine: setMine };
+  window.EvalScores = { add: add, loadLocal: loadLocal, fetchAll: fetchAll, total: total, ratings: ratings, AXES: AXES, score: score, full: full, find: find, nameOf: nameOf, evaluators: evaluators, scoresOf: scoresOf, reasonsOf: reasonsOf, setMine: setMine, NOTE: NOTE };
 })();

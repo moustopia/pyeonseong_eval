@@ -1,13 +1,28 @@
 /* =============================================================================
- *  편성회의 Agent — 편성 카테고리 8개 (2026-12-16 사용자 결정). 롱리스트·숏리스트·월 편성이 함께 쓴다.
+ *  편성회의 Agent — 편성 카테고리 10개 (2026-12-16 사용자 결정, 같은 날 애니메이션·게임 추가). 롱리스트·숏리스트·월 편성이 함께 쓴다.
+ *  · 애니메이션은 자료에 영화·OTT·드라마로 적혀 있어도 따로 모은다. build_home.py 의 is_ani 와 같은 규칙.
+ *  · 게임은 AI 평가 자료가 없어 롱리스트 게임(home_data.js)을 점수 없이 숏리스트에 넣는다.
  *  · 데이터에 `편성카테고리`가 있으면 그 값을 그대로 쓴다(build_eval_from_verified.py).
  *  · 없으면(이전 배포본, 롱리스트에서 올린 작품) 기존 분류로 나눈다.
  *  · 수집 데이터셋 키(콘텐츠·공연전시·스포츠·도서·빅이벤트)는 바꾸지 않는다. 화면에서만 나눈다.
  * ========================================================================== */
 (function () {
   "use strict";
-  var LIST = ["영화", "OTT·드라마", "공연", "전시", "음악", "도서", "스포츠", "글로벌 이벤트"];
+  var LIST = ["영화", "OTT·드라마", "애니메이션", "공연", "전시", "음악", "도서", "스포츠", "게임", "글로벌 이벤트"];
+  // 영상 가운데 애니메이션. 실사에 애니메이션을 섞은 영화(수퍼 소닉)는 영화로 둔다. 애니 원작 공연·전시·OST 는 해당 없음
+  // 롱리스트에 애니메이션 표시가 없는 작품은 숏리스트에서 애니메이션인 같은 제목을 따른다
+  function same(s) { return String(s || "").replace(/\s+/g, "").toLowerCase(); }
+  var aniCat = ((window.HOME_DATA || {}).cats || []).filter(function (c) { return c.name === "애니메이션"; })[0];
+  var aniNames = new Set(aniCat ? aniCat.all.map(same) : []);
+  function isAni(w, source) {
+    if (source !== "콘텐츠" && source !== "영상") return false;
+    if (/실사/.test(w.세부유형 || "") || /^[수슈]퍼\s*소닉/.test(w.콘텐츠명 || w.제목 || "")) return false;
+    return /애니/.test([w.유형, w.카테고리, w.세부유형].join(" ")) || /애니메이션/.test(w.장르 || "") || aniNames.has(same(w.콘텐츠명 || w.제목));
+  }
   function of(w, source) {   // source = 데이터셋 키 또는 롱리스트 구분
+    return isAni(w, source) ? "애니메이션" : base(w, source);
+  }
+  function base(w, source) {   // 애니메이션을 나누기 전 분류. 월 편성 배정 규칙(platform_plan.js)이 쓴다
     var given = String(w.편성카테고리 || "").trim();
     if (given && given !== "기타") return given;
     var type = String(w.유형 || w.분류 || w.카테고리 || "");
@@ -26,7 +41,7 @@
         !/뮤지컬|연극|클래식|오페라|발레|무용|서커스|넌버벌|아이스쇼|매직/.test(g) ? "음악" : "공연";
     }
     if (source === "빅이벤트" || source === "문화·축제") return "글로벌 이벤트";
-    return source;             // 공연·전시·음악·도서·스포츠 그대로. 게임처럼 8개 밖이면 그 이름으로 탭이 하나 더 생긴다
+    return source;             // 공연·전시·음악·도서·스포츠 그대로. 10개 밖이면 그 이름으로 탭이 하나 더 생긴다
   }
   // 이름순: 앞에 붙은 [기관명]·(머리말)·따옴표는 빼고 실제 제목으로 줄 세운다
   function nameKey(s) {
@@ -35,12 +50,21 @@
     return t || s;
   }
   function byName(a, b) { return nameKey(a).localeCompare(nameKey(b), "ko", { numeric: true }); }
-  window.EvalCats = { LIST: LIST, of: of, byName: byName };
+  window.EvalCats = { LIST: LIST, of: of, base: base, byName: byName };
 
   /* ---------- "신규" = 이번 발행에서 새로 들어온 작품 ----------
    * 자료에 적힌 _diff 는 바로 앞 배포와 비교한 값이라 같은 주에 다시 배포하면 지워진다.
    * 홈과 같은 기준(home_data.js, build_home.py)으로 바꿔 끼운다. 자료를 만든 시각이 다르면 건드리지 않는다. */
   var HD = window.HOME_DATA, L = window.LONGLIST, DS = window.LONGLIST_DATASETS;
+  // 게임: 평가 자료에 게임이 없을 때만 롱리스트 게임을 넣는다(나중에 게임 평가가 생기면 그 자료를 쓴다)
+  if (DS && HD && HD.games && HD.games.length && !DS.some(function (d) { return d.key === "게임"; })) {
+    DS.push({
+      key: "게임", label: "게임", nameField: "콘텐츠명", country: true, opendate: true, opendateField: "공개일", filterField: "유형",
+      cols: [{ f: "유형", label: "유형" }, { f: "콘텐츠명", label: "콘텐츠명" }, { f: "장르", label: "장르" }, { f: "공개일", label: "공개일" }, { f: "플랫폼", label: "플랫폼·기종" }],
+      detail: [{ f: "감독", label: "제작·배급" }, { f: "출연진", label: "주요 인물·성우" }, { f: "줄거리", label: "개요" }, { f: "해시태그", label: "해시태그" }],
+      meta: { generated_at: HD.built, source: "롱리스트 게임(AI 평가 전)", count: HD.games.length, window: {} }, works: HD.games
+    });
+  }
   function mark(works, set, key) { works.forEach(function (w) { w._diff = set.has(w[key]) ? "new" : ""; }); }
   if (HD && HD.base) {
     if (DS && DS.some(function (d) { return d.meta.generated_at === HD.built; })) {

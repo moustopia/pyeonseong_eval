@@ -143,6 +143,11 @@ button, input, select, textarea { font-family: var(--sans); letter-spacing: inhe
 .score-in:focus { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
 .wk.done .score-in:not(:focus) { background: var(--green-soft); border-color: transparent; }
 .score-in.invalid { border-color: var(--s1) !important; background: var(--red-soft) !important; }
+.mx-note { display: block; margin-top: 10px; }
+.mx-note span { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.mx-note textarea { display: block; width: 100%; box-sizing: border-box; min-height: 60px; max-height: 260px; field-sizing: content; resize: vertical; padding: 9px 12px; border: 1px solid #8a8a8a; border-radius: 10px; background: #fff; color: var(--ink); font-size: 15px; line-height: 1.5; }
+.mx-note textarea::placeholder { color: #6b6b6b; }
+.mx-note textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .mx-add { display: block; margin: 6px 0 0 auto; min-width: 84px; border: 0; background: var(--orange); border-radius: 999px; padding: 8px 20px; font-size: 14px; font-weight: 700; color: #000; cursor: pointer; transition: background .15s; }
 .mx-add:hover { background: var(--orange-dark); }
 .mx-add:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -293,7 +298,7 @@ button, input, select, textarea { font-family: var(--sans); letter-spacing: inhe
   .wk-detail .dl { grid-template-columns: 70px minmax(0, 1fr); gap: 7px 10px; }
   .rsn-sec { grid-template-columns: 1fr; gap: 0; }
   .rz-grid2 { grid-template-columns: 1fr; }
-  .rz-row textarea { font-size: 16px; }
+  .rz-row textarea, .mx-note textarea { font-size: 16px; }
 
   /* 신규 롱리스트: 표 → 한 줄씩 쌓기 */
   .month-tabs { gap: 18px; }

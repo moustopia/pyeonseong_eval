@@ -53,7 +53,7 @@
         '<span class="hm-all">전체 ' + n(total) + "</span></h3>" +
         (top.length ? "<ol>" + top.map(function (x) {
           return '<li><a href="' + link("shortlist.html", c.name, x.w.name) + '"><span class="hm-t" title="' + esc(x.w.name) + '">' + esc(x.w.name) + '</span><span class="hm-s">' +
-            (x.t == null ? "–" : x.t.toFixed(2)) + '</span><span class="hm-d">' + esc(openDay(x.w.date)) + "</span></a></li>";
+            (x.t == null ? '<i>평가 전</i>' : x.t.toFixed(2)) + '</span><span class="hm-d">' + esc(openDay(x.w.date)) + "</span></a></li>";
         }).join("") + "</ol>" : '<p class="hm-none">이번 발행에는 새 작품이 없습니다.</p>') +
         (c.longNew ? '<a class="hm-long" href="' + link("longlist_new.html", c.name, "new") + '">롱리스트 신규 ' + n(c.longNew) + "편 보기</a>" : "") + "</article>";
     }).join("");

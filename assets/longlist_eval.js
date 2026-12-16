@@ -38,7 +38,7 @@
   }
   var DATASETS = [];   // assembleDatasets() 에서 채움
 
-  // 게임 카테고리 — 정적 빌드에는 없으므로 shortlist 에 게임이 올라오면 동적 생성
+  // 게임 카테고리 — 보통은 categories.js 가 롱리스트 게임을 넣어 둔다. 그 자료가 없을 때만 동적 생성
   function gameTemplate() {
     return {
       key: "게임", label: "게임", nameField: "콘텐츠명",
@@ -132,8 +132,8 @@
     countEl.textContent = "불러오는 중…";
     window.EvalPast.load("past_data.js").then(go, function () { countEl.textContent = "지난 작품을 불러오지 못했습니다. 새로고침해 주세요."; });
   }
-  // 최종 DATASETS 조립: 수집 데이터셋(BASE_DATASETS)을 편성 카테고리 8개 탭으로 나누고 맨 앞에 '전체'를 붙인다.
-  // 작품이 아직 없는 카테고리(음악)도 탭은 둔다. 게임처럼 8개 밖의 작품이 올라오면 그 이름의 탭이 뒤에 생긴다.
+  // 최종 DATASETS 조립: 수집 데이터셋(BASE_DATASETS)을 편성 카테고리 탭으로 나누고 맨 앞에 '전체'를 붙인다.
+  // 작품이 아직 없는 카테고리(음악)도 탭은 둔다. 목록 밖의 작품이 올라오면 그 이름의 탭이 뒤에 생긴다.
   function assembleDatasets() {
     var cats = window.EvalCats, bucket = {}, order = cats.LIST.slice();
     BASE_DATASETS.concat(period && period <= window.EvalPast.now ? window.PAST_DATASETS : []).forEach(function (ds) {
@@ -229,6 +229,7 @@
   // (Supabase 도 content_name 기준이라, 전체↔개별 탭이 같은 작품을 자동 공유한다)
   var LS_KEY = "lle_eval_v3";       // { 콘텐츠명: { scores:{역할:{축:값}}, reasons:{역할:{축:글}} } }
   var LS_KEY_V2 = "lle_eval_v2";    // 이전 형식 { p1,p2,r1,r2 } — 처음 한 번 v3 로 옮긴다
+  var NOTE = "주관식", WHY = AXES.concat(NOTE);   // 평가 이유(reasons)에 담는 글: 항목별 이유 + 주관식 평가
   var saved = {}, state = [], indexByName = {}, boundKey = {};
 
   /* ---------- 평가자 역할 (assets/evaluators.js 공용 모듈) ---------- */
@@ -250,13 +251,13 @@
   function hasInput(i, r) {
     var sc = state[i].scores[r], rs = state[i].reasons[r];
     if (sc) for (var k = 0; k < AXES.length; k++) if (sc[AXES[k]] != null && sc[AXES[k]] !== "") return true;
-    if (rs) for (var j = 0; j < AXES.length; j++) if (rs[AXES[j]]) return true;
+    if (rs) for (var j = 0; j < WHY.length; j++) if (rs[WHY[j]]) return true;
     return false;
   }
   function scoresOf(i, r) { return state[i].scores[r] || (state[i].scores[r] = emptyScores()); }
   function reasonsOf(i, r) { return state[i].reasons[r] || (state[i].reasons[r] = emptyReasons()); }
   function emptyScores() { var r = {}; AXES.forEach(function (a) { r[a] = null; }); return r; }
-  function emptyReasons() { var r = {}; AXES.forEach(function (a) { r[a] = ""; }); return r; }
+  function emptyReasons() { var r = {}; WHY.forEach(function (a) { r[a] = ""; }); return r; }
   var countrySel = new Set();   // 국가·지역 다중 선택
 
   /* ---------- 평가자 로그인: evaluators.js 가 담당 ---------- */
@@ -342,8 +343,8 @@
         var S = scoresOf(i, person), R = reasonsOf(i, person);
         AXES.forEach(function (a) {
           if (sc[a] != null && sc[a] !== "") S[a] = String(sc[a]);
-          if (rs[a] != null) R[a] = String(rs[a]);
         });
+        WHY.forEach(function (a) { if (rs[a] != null) R[a] = String(rs[a]); });
         if (row.evaluator_name) serverNames[person] = row.evaluator_name;
       }
       // 1) 콘텐츠명 정확 일치 (기존 동작). 못 맞춘 행은 orphan 으로 모은다.
@@ -455,7 +456,7 @@
     var g = ratingsOf(i), parts = [];   // 사람 점수가 있을 때만 구성을 풀어 쓴다
     if (g.human != null) parts.push("평가자 평균 " + fmt2(g.human));
     if (parts.length && g.ai != null) parts.push("AI " + fmt2(g.ai));
-    return (g.total == null ? "–" : fmt2(g.total)) + '<span class="tot-sub">' + (parts.length ? parts.map(function (t) { return "<span>" + t + "</span>"; }).join("") : "AI만") + "</span>";
+    return (g.total == null ? "–" : fmt2(g.total)) + '<span class="tot-sub">' + (parts.length ? parts.map(function (t) { return "<span>" + t + "</span>"; }).join("") : g.total == null ? "평가 전" : "AI만") + "</span>";
   }
   function fmt2(n) { return n == null ? "" : Number(n).toFixed(2); }
 
@@ -666,7 +667,9 @@
     if (cur) {
       html += '<div class="mx-row mine"><span class="mx-who">' + MINE_LABEL + "</span>";
       AXES.forEach(function (a) { html += inputCell(i, cur, a); });
-      html += '<span class="mx-r" id="rate-' + i + "-" + cur + '">' + rateText(personRating(scoresOf(i, cur))) + "</span></div>";
+      html += '<span class="mx-r" id="rate-' + i + "-" + cur + '">' + rateText(personRating(scoresOf(i, cur))) + "</span></div>" +
+        '<label class="mx-note"><span>주관식 평가</span><textarea class="reason-in" rows="2" placeholder="자유롭게 적어 주세요" data-i="' + i + '" data-r="' + cur + '" data-a="' + NOTE + '">' +
+        esc(reasonsOf(i, cur)[NOTE] || "") + "</textarea></label>";
     } else {
       html += '<button type="button" class="mx-add" data-i="' + i + '" aria-label="' + esc(w.콘텐츠명) + ' 평가">평가</button>';
     }
@@ -699,14 +702,14 @@
     visibleRoles(i).forEach(function (p) {
       if (p === cur) return;
       var rs = reasonsOf(i, p);
-      var rows = AXES.filter(function (a) { return rs[a]; });
+      var rows = [NOTE].concat(AXES).filter(function (a) { return rs[a]; });
       if (!rows.length) return;
-      html += '<div class="dt-sec"><h4>' + esc(roleName(p)) + " 평가 이유</h4>" + rows.map(function (a) {
-        return '<div class="rsn-sec"><div class="rsn-label">' + a + '</div><div class="rsn-body">' + esc(rs[a]) + "</div></div>";
+      html += '<div class="dt-sec"><h4>' + esc(roleName(p)) + " 평가</h4>" + rows.map(function (a) {
+        return '<div class="rsn-sec"><div class="rsn-label">' + (a === NOTE ? "주관식 평가" : a) + '</div><div class="rsn-body">' + esc(rs[a]) + "</div></div>";
       }).join("") + "</div>";
     });
     if (cur) {
-      html += '<div class="dt-sec"><h4>내 평가 이유 <small>쓰지 않아도 됩니다</small></h4><div class="rz-grid2">' + AXES.map(function (a) {
+      html += '<div class="dt-sec"><h4>항목별 이유 <small>쓰지 않아도 됩니다</small></h4><div class="rz-grid2">' + AXES.map(function (a) {
         return '<label class="rz-row">' + a + '<textarea class="reason-in" rows="2" data-i="' + i + '" data-r="' + cur + '" data-a="' + a + '">' +
           esc(reasonsOf(i, cur)[a] || "") + "</textarea></label>";
       }).join("") + "</div></div>";
@@ -815,8 +818,8 @@
     var detailLabels = DETAIL.map(function (d) { return d.label; });
     var head = ["순위"].concat(leadLabels);
     if (HAS_OPENDATE) head.push("공개월주차");
-    head = head.concat(["평가자", "화제성", "독창성", "근접성", "영향성", "평점", "평가자 평균", "총점",
-      "화제성사유", "독창성사유", "근접성사유", "영향성사유"], detailLabels, ["AI평가사유"]);
+    head = head.concat(["평가자 구분", "평가자", "화제성", "독창성", "근접성", "영향성", "평점", "평가자 평균", "총점",
+      "주관식 평가", "화제성사유", "독창성사유", "근접성사유", "영향성사유"], detailLabels, ["AI평가사유"]);
     var lines = [head.map(csvCell).join(",")];
 
     idxs.forEach(function (i) {
@@ -838,7 +841,7 @@
           rw.sc.화제성, rw.sc.독창성, rw.sc.근접성, rw.sc.영향성,
           (rw.rate == null ? "" : fmt2(rw.rate)),
           fmt2(g.human), (tot == null ? "" : fmt2(tot)),
-          rsn.화제성 || "", rsn.독창성 || "", rsn.근접성 || "", rsn.영향성 || ""
+          rsn[NOTE] || "", rsn.화제성 || "", rsn.독창성 || "", rsn.근접성 || "", rsn.영향성 || ""
         ], detailVals, [w.평가사유]);
         lines.push(line.map(csvCell).join(","));
       });
@@ -886,7 +889,7 @@
       var s = saved[w.콘텐츠명] || {};
       var ss = s.scores || {}, rr = s.reasons || {};
       function pickScore(o) { var r = {}; AXES.forEach(function (a) { r[a] = (o && o[a] != null && o[a] !== "") ? String(o[a]) : null; }); return r; }
-      function pickReason(o) { var r = {}; AXES.forEach(function (a) { r[a] = (o && o[a] != null) ? String(o[a]) : ""; }); return r; }
+      function pickReason(o) { var r = {}; WHY.forEach(function (a) { r[a] = (o && o[a] != null) ? String(o[a]) : ""; }); return r; }
       var st = { scores: {}, reasons: {} };
       Object.keys(ss).forEach(function (r) { if (isRole(r)) { ER.ensure(r); st.scores[r] = pickScore(ss[r]); } });
       Object.keys(rr).forEach(function (r) { if (isRole(r)) { ER.ensure(r); st.reasons[r] = pickReason(rr[r]); } });

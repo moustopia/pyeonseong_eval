@@ -7,8 +7,8 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
 <link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zh" />
-<link rel="stylesheet" href="assets/pyeonseong.css?v=20261216d" />
 <link rel="stylesheet" href="assets/ux.css?v=20261216zh" />
+<link rel="stylesheet" href="assets/pyeonseong.css?v=20261216zn" />
 </head>
 <body>
 <header class="topbar">
@@ -26,11 +26,23 @@
 <main class="wrap">
   <div class="section-head">
     <h1>월 편성</h1>
-    <div class="meta">주차별 총점 순위입니다. 숏리스트 점수가 바로 반영됩니다 <span id="syncStatus" class="sync-status" style="margin-left:8px"></span></div>
+    <div class="meta">총점이 높은 작품부터 플랫폼에 맞는 자리에 넣었습니다. 칸을 누르면 이유를 보고 바꿀 수 있습니다 <span id="syncStatus" class="sync-status"></span></div>
   </div>
 
-  <div class="month-tabs" id="monthTabs"></div>
-  <div id="weeks"></div>
+  <div class="month-tabs" id="monthTabs" role="group" aria-label="월 고르기"></div>
+  <div class="pp-bar">
+    <div class="quick" id="platTabs" role="group" aria-label="플랫폼 고르기"></div>
+    <button type="button" class="linkbtn" id="resetBtn" hidden>이 달 바꾼 것 모두 되돌리기</button>
+  </div>
+  <div class="pp-weeks" id="weekTabs" role="group" aria-label="주 고르기"></div>
+  <div class="pp-scroll" id="grid"></div>
+  <p class="pp-note" id="planNote"></p>
+  <section class="pp-undated" id="undated" hidden></section>
+  <section class="pp-rules">
+    <h2>플랫폼별 편성 기준</h2>
+    <dl id="rules"></dl>
+    <p>한 작품은 한 자리에만 넣습니다. 메인 테마만 트라이브 필모그래피로 한 번 더 이어 갑니다.</p>
+  </section>
 </main>
 
 <footer class="foot">
@@ -38,6 +50,9 @@
     <span id="genFoot"></span>
   </div>
 </footer>
+
+<dialog class="pd" id="cellDlg" aria-labelledby="cellTitle"><div id="cellBody"></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- 접근 암호 게이트 -->
 <div class="gate-back" id="gateBack">
@@ -56,6 +71,7 @@
 <script src="past_data.js?v=20261216g"></script>
 <script src="assets/categories.js?v=20261216zh"></script>
 <script src="assets/evaluators.js?v=20261216zh"></script>
-<script src="assets/pyeonseong.js?v=20261216zh"></script>
+<script src="assets/platform_plan.js?v=20261216zn"></script>
+<script src="assets/pyeonseong.js?v=20261216zn"></script>
 </body>
 </html>

@@ -1,11 +1,8 @@
 /* =============================================================================
- *  편성회의 Agent — 월간 편성표 페이지 로직 (평가 숏리스트 연동)
- *  · 데이터 출처: longlist_data.js(window.LONGLIST_DATASETS) + 평가 입력값
- *    - 평가 입력값은 평가 숏리스트 페이지와 동일한 공통 저장소(localStorage "lle_eval_v2")
- *    - Supabase 가 설정돼 있으면 다른 기기의 점수도 불러와 병합(읽기 전용)
- *  · 각 작품의 시작일(공개일 또는 기간 시작) → n월 m주 로 분류
- *  · n월 m주 안에서 총점(평가자 평균 70% + AI 30%) 내림차순 → 1·2·3등, 나머지는 대안
- *  · 평가 페이지에서 점수를 바꾸면 이 페이지의 순위도 함께 바뀐다.
+ *  편성회의 Agent — 월 편성(플랫폼별) 화면 (2026-12-16 개편)
+ *  · 대상: 평가된 작품(longlist_data.js) + 지난 작품(past_data.js) + 롱리스트에서 올린 작품(shortlist 테이블)
+ *  · 총점(평가자 평균 70% + AI 30%, evaluators.js 의 blend)이 높은 작품부터 유튜브·인스타그램·트라이브 자리에 넣는다. 배정 규칙은 platform_plan.js
+ *  · 사람이 바꾼 자리(PLAN_KEY)는 자동 편성보다 먼저다. 공용 저장(plan_overrides 표, supabase_월편성.sql)이 있으면 팀이 함께 보고, 없으면 이 브라우저에만 저장된다.
  * ========================================================================== */
 (function () {
   "use strict";
@@ -31,17 +28,6 @@
     s = s.replace(/(\d{4})-(\d{1,2})-(\d{1,2})/g, function (_, y, m, d) { return parseInt(m, 10) + "/" + parseInt(d, 10); });
     s = s.replace(/(\d{4})-(\d{1,2})/g, function (_, y, m) { return parseInt(m, 10) + "월"; });
     return s;
-  }
-
-  /* 시작일 → 월·주차 (평가 페이지 openInfo 와 동일 규칙: 주 = floor((일-1)/7)+1) */
-  function openInfo(s) {
-    var m = String(s == null ? "" : s).match(/(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/);
-    if (!m) return { month: null, week: null, monthLabel: "미정", weekLabel: "주 미정", sort: 9999990 };
-    var month = parseInt(m[2], 10);
-    if (!m[3]) return { ym: +m[1] * 100 + month, month: month, week: null, monthLabel: month + "월", weekLabel: "주 미정", sort: month * 100 + 90 };
-    var day = parseInt(m[3], 10);
-    var wk = Math.floor((day - 1) / 7) + 1;
-    return { ym: +m[1] * 100 + month, month: month, week: wk, monthLabel: month + "월", weekLabel: wk + "주", sort: month * 100 + wk };
   }
 
   /* ---------- 점수 계산 (평가 숏리스트와 동일) ---------- */
@@ -90,9 +76,9 @@
   }
   function hhmm() { var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }; return p(d.getHours()) + ":" + p(d.getMinutes()); }
 
+  var SB = null;
   function supaMerge(done) {
     if (!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase && window.supabase.createClient)) { setSync(window.EvalOffline); return done(false); }
-    var SB;
     try { SB = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY); } catch (e) { setSync("동기화 불가", "err"); return done(false); }
     setSync("불러오는 중…");
     // 1) shortlist(롱리스트에서 올린 작품) → DATASETS 병합 (실패해도 점수 병합은 진행)
@@ -161,25 +147,9 @@
     DATASETS.concat(window.PAST_DATASETS || []).forEach(function (ds) {
       (ds.works || []).forEach(function (w) {
         var dv = dateVal(ds, w);
-        FLAT.push({ name: w.콘텐츠명, 분야: window.EvalCats.of(w, ds.key), 카테고리: catLabel(ds, w), date: dv, oi: openInfo(dv), w: w });
+        FLAT.push({ name: w.콘텐츠명, 분야: window.EvalCats.of(w, ds.key), 카테고리: catLabel(ds, w), date: dv, w: w });
       });
     });
-  }
-
-  /* ---------- 월→주차 그룹화 ---------- */
-  function buildMonths() {
-    var map = {}, order = [];
-    FLAT.forEach(function (it) {
-      var ml = it.oi.monthLabel;
-      if (!map[ml]) { map[ml] = { label: ml, monthSort: (it.oi.month == null ? 9999 : it.oi.month), weeks: {} }; order.push(ml); }
-      var mo = map[ml];
-      mo.ym = Math.max(mo.ym || 0, it.oi.ym || 999999);   // 해를 넘겨도 12월 다음에 1월이 오도록
-      var wl = it.oi.weekLabel;
-      if (!mo.weeks[wl]) { mo.weeks[wl] = { label: wl, weekSort: (it.oi.week == null ? 99 : it.oi.week), items: [] }; }
-      mo.weeks[wl].items.push(it);
-    });
-    order.sort(function (a, b) { return map[a].ym - map[b].ym; });
-    return { map: map, order: order };
   }
 
   /* ---------- AI 평가사유: "[화제성 9] …" 블록을 항목별 줄바꿈 ---------- */
@@ -211,140 +181,229 @@
     return any ? out : '<div class="rz-empty">입력 없음</div>';
   }
 
-  /* ---------- 주차 기간(달력 기준) 표기 ---------- */
-  function weekPeriod(monthNum, weekNum) {
-    if (monthNum == null || weekNum == null) return "";
-    var s = (weekNum - 1) * 7 + 1, e = Math.min(weekNum * 7, new Date(new Date().getFullYear(), monthNum, 0).getDate());
-    return monthNum + "/" + s + " ~ " + monthNum + "/" + e;
+  var PP = window.PlatformPlan;
+  var PLAN_KEY = "pyeon_plan_v1";   // { "주 시작일|자리": {name} 또는 {off:true} }
+  var OVER = {};
+  function loadPlan() { try { OVER = JSON.parse(localStorage.getItem(PLAN_KEY) || "{}") || {}; } catch (e) { OVER = {}; } }
+  function savePlan() { try { localStorage.setItem(PLAN_KEY, JSON.stringify(OVER)); return true; } catch (e) { return false; } }
+
+  /* ---------- 공용 저장 (Supabase plan_overrides) ---------- */
+  var SHARED = false, pending = 0;
+  function planNote() {
+    document.getElementById("planNote").textContent = SHARED ? "바꾼 편성은 팀 모두의 화면에 함께 반영됩니다." : "직접 바꾼 내용은 지금 이 브라우저에만 저장됩니다.";
   }
-
-  var monthTabsEl = document.getElementById("monthTabs");
-  var weeksEl = document.getElementById("weeks");
-  var metaEl = null;
-  var MONTHS = { map: {}, order: [] };
-  var current = null;
-
-  function renderMonth(label) {
-    current = label;
-    Array.prototype.forEach.call(monthTabsEl.querySelectorAll(".month-tab"), function (b) {
-      b.classList.toggle("active", b.getAttribute("data-m") === label);
-    });
-    var mo = MONTHS.map[label];
-    if (!mo) { weeksEl.innerHTML = '<div class="empty">표시할 편성 데이터가 없습니다.</div>'; return; }
-
-    // 주차 정렬
-    var weeks = Object.keys(mo.weeks).map(function (k) { return mo.weeks[k]; })
-      .sort(function (a, b) { return a.weekSort - b.weekSort; });
-
-    var totalItems = 0, html = "";
-    weeks.forEach(function (wk) {
-      // 총점 계산 후 내림차순(빈 총점은 뒤로)
-      var ranked = wk.items.map(function (it) { return { it: it, r: ratingsOf(it.name, it.w) }; })
-        .sort(function (a, b) {
-          var ta = a.r.total, tb = b.r.total;
-          if (ta == null && tb == null) return a.it.name.localeCompare(b.it.name, "ko");
-          if (ta == null) return 1;
-          if (tb == null) return -1;
-          if (tb !== ta) return tb - ta;
-          return a.it.name.localeCompare(b.it.name, "ko");
-        });
-      var top = ranked.slice(0, 3);   // 1·2·3등만 (대안 제거)
-      totalItems += top.length;
-
-      var period = weekPeriod(mo.monthSort < 9999 ? mo.monthSort : null, wk.weekSort < 99 ? wk.weekSort : null);
-      html += '<div class="week"><div class="week-head"><span class="w">' + esc(label + " " + wk.label) +
-        '</span><span class="period">' + esc(period) + "</span></div>" +
-        '<div class="pick-head">' +
-          '<span class="c-rank">등수</span>' +
-          '<span class="c-cat">카테고리</span>' +
-          '<span class="c-type">유형·분류</span>' +
-          '<span class="c-name">콘텐츠명</span>' +
-          '<span class="c-date">공개일자</span>' +
-          '<span class="c-score">총 평점</span>' +
-        "</div>";
-
-      top.forEach(function (row, idx) {
-        var it = row.it, r = row.r, w = it.w;
-        var rank = String(idx + 1) + "등";
-        var sc = SAVED[it.name] || {};
-        html += '<div class="pick rank-' + (idx + 1) + '">' +
-          '<span class="c-rank"><b class="rank">' + esc(rank) + "</b></span>" +
-          '<span class="c-cat">' + esc(it.분야) + "</span>" +
-          '<span class="c-type">' + esc(it.카테고리) + "</span>" +
-          '<span class="c-name"><button type="button" class="t-btn" aria-expanded="false">' + esc(it.name) + "</button></span>" +
-          '<span class="c-date">' + esc(openDisplay(it.date)) + "</span>" +
-          '<span class="c-score">' + fmt2(r.total) + "</span>" +
-          '<div class="eval-reasons" hidden>' +
-            '<div class="score-break">' + (r.human != null ? "평가자 평균 " + fmt2(r.human) + ", " : "") + "AI " + fmt2(r.ai) + "</div>" +
-            '<div class="rz-grid">' +
-              '<div class="rz-col"><div class="rz-h ai">AI 평가사유</div>' + aiReasonLines(w.평가사유) + "</div>" +
-              ER.ids().filter(function (id) { return ER.canSee(id) && ((sc.scores || {})[id] || (sc.reasons || {})[id]); }).map(function (id) {
-                var rs = (sc.reasons || {})[id], ss = (sc.scores || {})[id];
-                return '<div class="rz-col"><div class="rz-h">' + esc(roleName(id)) + (ER.isCoach(id) ? " (코치)" : "") + ' 평가사유</div>' + personReasonLines(rs, ss) + "</div>";
-              }).join("") +
-            "</div>" +
-          "</div>" +
-        "</div>";
+  function pullPlan() {   // 서버 값으로 맞춘다. 표가 아직 없거나 실패하면 쓰던 값을 그대로 둔다
+    if (!SB || pending) return Promise.resolve(false);
+    return SB.from("plan_overrides").select("*").order("updated_at", { ascending: true }).then(function (res) {
+      if (res.error) throw res.error;
+      if (pending) return false;
+      var next = {}, at = {};
+      (res.data || []).forEach(function (r) {
+        var key = String(r.week_start).slice(0, 10) + "|" + r.slot;
+        if (!PP.BY[r.slot]) return;
+        if (r.is_off) { next[key] = { off: true, by: r.updated_by || "" }; return; }
+        var s = PP.same(r.content_name); if (at[s]) delete next[at[s]];   // 같은 작품을 두 사람이 동시에 다른 자리에 넣었으면 나중 것만
+        at[s] = key; next[key] = { name: r.content_name, by: r.updated_by || "" };
       });
-      html += "</div>";
+      var changed = JSON.stringify(next) !== JSON.stringify(OVER);
+      SHARED = true; OVER = next; savePlan(); planNote();
+      return changed;
+    }).catch(function (err) { console.warn("[plan_overrides] 불러오기 실패:", err && err.message); if (SHARED) setSync("편성 불러오기 실패", "err"); return false; });
+  }
+  function pushPlan(prev) {   // 달라진 자리만 보낸다
+    var ups = [], dels = [], me = ER.current && ER.current();
+    Object.keys(OVER).forEach(function (k) {
+      var o = OVER[k], p = prev[k]; if (p && p.name === o.name && !!p.off === !!o.off) return;
+      var a = k.split("|"); ups.push({ week_start: a[0], slot: a[1], content_name: o.off ? null : o.name, is_off: !!o.off, updated_by: me ? roleName(me).slice(0, 50) : null, updated_at: new Date().toISOString() });
     });
+    Object.keys(prev).forEach(function (k) { if (!OVER[k]) dels.push(k.split("|")); });
+    function need(res) { if (res.error) throw res.error; }
+    var job = ups.length ? SB.from("plan_overrides").upsert(ups, { onConflict: "week_start,slot" }).then(need) : Promise.resolve();
+    dels.forEach(function (d) { job = job.then(function () { return SB.from("plan_overrides").delete().eq("week_start", d[0]).eq("slot", d[1]).then(need); }); });
+    return job;
+  }
+  function store(prev, msg) {   // 화면은 먼저 바꾸고, 저장에 실패하면 서버 값으로 되돌린다
+    if (!SHARED) { toast(savePlan() ? msg : "저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요."); return; }
+    pending++; setSync("저장 중…");
+    pushPlan(prev).then(function () {
+      pending--; savePlan(); setSync("저장됨 " + hhmm(), "ok"); toast(msg);
+    }, function (err) {
+      pending--; console.error("[plan_overrides] 저장 실패:", err);
+      OVER = prev; savePlan(); if (!dlg.open) refresh();
+      setSync("저장 실패", "err"); toast("저장하지 못해 원래대로 되돌렸습니다. 인터넷 연결을 확인하고 다시 해 주세요.");
+      pullPlan().then(function (c) { if (c && !dlg.open) refresh(); });
+    });
+  }
+  function copyPlan() { return JSON.parse(JSON.stringify(OVER)); }
+  function monthKeys() { var ks = PP.weeksOfMonth(ym).map(function (w) { return w.key; }); return Object.keys(OVER).filter(function (k) { return ks.indexOf(k.split("|")[0]) >= 0; }); }
 
-    weeksEl.innerHTML = html || '<div class="empty">표시할 편성 데이터가 없습니다.</div>';
-    if (metaEl) metaEl.textContent = label + " · " + totalItems + "개 항목";
+  var monthTabsEl = document.getElementById("monthTabs"), platTabsEl = document.getElementById("platTabs"), weekTabsEl = document.getElementById("weekTabs");
+  var gridEl = document.getElementById("grid"), undatedEl = document.getElementById("undated"), dlg = document.getElementById("cellDlg"), dlgBody = document.getElementById("cellBody");
+  var RES = null, WEEKS = [], MONTHS = [], ym = "", plat = "all", wkIdx = -1, openKey = null;
+  var THIS_WEEK = PP.weekOf(new Date()).key, NOW_YM = PP.weekOf(new Date()).ym;
+
+  function attr(s) { return esc(s).replace(/"/g, "&quot;"); }
+  function mLabel(m) { return +m.slice(5) + "월"; }
+  function wkLabel(k) { return mLabel(k.ym) + " " + k.no + "주"; }
+  function weekByKey(key) { return WEEKS.filter(function (w) { return w.key === key; })[0]; }
+  function toast(msg) {
+    var el = document.getElementById("toast"); el.textContent = msg; el.classList.add("show");
+    clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("show"); }, 2600);
   }
 
-  function renderAll() {
-    MONTHS = buildMonths();
-    if (!MONTHS.order.length) {
-      weeksEl.innerHTML = '<div class="empty">평가 데이터가 없습니다. build_eval_from_verified.py 로 longlist_data.js 를 생성했는지 확인하세요.</div>';
-      return;
-    }
-    var tabHtml = "", nowYm = new Date().getFullYear() * 100 + new Date().getMonth() + 1;
-    MONTHS.order.forEach(function (m) { tabHtml += '<button type="button" class="month-tab' + (MONTHS.map[m].ym < nowYm ? " past" : "") + '" data-m="' + esc(m) + '">' + esc(m) + "</button>"; });
-    monthTabsEl.innerHTML = tabHtml + '<span class="pyeon-meta" id="pyeonMeta"></span>';
-    metaEl = document.getElementById("pyeonMeta");
+  /* ---------- 계산 ---------- */
+  function compute() {
+    FLAT.forEach(function (it) { it.r = ratingsOf(it.name, it.w); it.total = it.r.total; });
+    var set = {};
+    FLAT.forEach(function (it) { var d = PP.dayOf(it.date); if (d && it.total != null) set[PP.weekOf(d).ym] = 1; });
+    var first = new Date(); first = PP.iso(new Date(first.getFullYear(), first.getMonth() - 2, 1)).slice(0, 7);
+    MONTHS = Object.keys(set).filter(function (m) { return m >= first; }).sort();
+    WEEKS = []; MONTHS.forEach(function (m) { WEEKS = WEEKS.concat(PP.weeksOfMonth(m)); });
+    RES = PP.build(FLAT, WEEKS, OVER);
+    if (MONTHS.indexOf(ym) < 0) ym = MONTHS.indexOf(NOW_YM) >= 0 ? NOW_YM : MONTHS[0] || "";
+  }
 
-    var nowM = (new Date().getMonth() + 1) + "월";
-    var def = (current && MONTHS.map[current]) ? current
-      : (MONTHS.order.indexOf(nowM) >= 0 ? nowM : MONTHS.order[0]);
-    renderMonth(def);
+  /* ---------- 표 ---------- */
+  function cellHTML(wk, slot, c) {
+    var key = wk.key + "|" + slot.id, label = wkLabel(wk) + " " + slot.name;
+    if (c && c.list) {
+      if (!c.list.length) return '<span class="pp-none">신작 없음</span>';
+      var names = c.list.slice(0, 3).map(function (r) { return "<li>" + esc(r.it.name) + "</li>"; }).join("");
+      return '<button type="button" class="pp-cell is-list" data-k="' + key + '" aria-haspopup="dialog" aria-label="' + attr(label + " 신작 " + c.list.length + "편 보기") + '"><ul>' + names + "</ul>" +
+        (c.list.length > 3 ? '<span class="pp-meta">외 ' + (c.list.length - 3) + "편</span>" : "") + "</button>";
+    }
+    if (c && c.off) return '<button type="button" class="pp-cell is-off" data-k="' + key + '" aria-haspopup="dialog" aria-label="' + attr(label + " 쉬어 감, 바꾸기") + '">쉬어 감</button>';
+    if (!c) return '<button type="button" class="pp-cell is-empty" data-k="' + key + '" aria-haspopup="dialog" aria-label="' + attr(label + " 빈자리, 작품 고르기") + '">빈자리</button>';
+    return '<button type="button" class="pp-cell" data-k="' + key + '" aria-haspopup="dialog">' +
+      '<span class="pp-name">' + esc(c.it.name) + "</span>" +
+      '<span class="pp-meta"><b>' + fmt2(c.it.total) + "</b><span>" + esc(c.it.분야) + "</span><span>" + esc(openDisplay(String(c.it.date).slice(0, 10))) + "</span></span>" +
+      (c.manual ? '<span class="pp-tag hand">직접 고름</span>' : c.linked ? '<span class="pp-tag">메인 테마 이어 가기</span>' : "") + "</button>";
+  }
+  function render() {
+    if (!MONTHS.length) { gridEl.innerHTML = '<div class="empty">평가된 작품이 없습니다. 숏리스트 데이터를 먼저 만들어 주세요.</div>'; return; }
+    var weeks = PP.weeksOfMonth(ym);
+    if (wkIdx < 0 || wkIdx >= weeks.length) { wkIdx = 0; weeks.forEach(function (w, i) { if (w.key === THIS_WEEK) wkIdx = i; }); }
+    monthTabsEl.innerHTML = MONTHS.map(function (m) { return '<button type="button" class="month-tab' + (m === ym ? " active" : "") + (m < NOW_YM ? " past" : "") + '" aria-pressed="' + (m === ym) + '" data-m="' + m + '">' + mLabel(m) + "</button>"; }).join("");
+    platTabsEl.innerHTML = [{ id: "all", name: "전체" }].concat(PP.PLATFORMS).map(function (p) { return '<button type="button" class="qv' + (p.id === plat ? " on" : "") + '" aria-pressed="' + (p.id === plat) + '" data-p="' + p.id + '">' + esc(p.name) + "</button>"; }).join("");
+    weekTabsEl.innerHTML = weeks.map(function (w, i) { return '<button type="button" class="pp-wt" aria-pressed="' + (i === wkIdx) + '" data-i="' + i + '"><b>' + w.no + "주</b><span>" + w.range + "</span></button>"; }).join("");
+
+    function wc(i, w) { return (i === wkIdx ? " cur" : "") + (w.key === THIS_WEEK ? " now" : ""); }
+    var h = '<table class="pp-table"><caption class="sr-only">' + mLabel(ym) + " 플랫폼별 편성표</caption><thead><tr><th class=\"pp-corner\" colspan=\"2\" scope=\"col\">편성 자리</th>" +
+      weeks.map(function (w, i) { return '<th scope="col" class="pp-wk' + wc(i, w) + '"><b>' + w.no + "주</b><span>" + w.range + "</span>" + (w.key === THIS_WEEK ? "<em>이번 주</em>" : "") + "</th>"; }).join("") + "</tr></thead>";
+    h += '<tbody class="pp-themes">';
+    [["theme", "메인 테마"], ["sub", "서브 테마"]].forEach(function (x) {
+      h += '<tr class="pp-' + x[0] + '"><th scope="row" colspan="2">' + x[1] + "</th>" + weeks.map(function (w, i) {
+        var it = RES.plan[w.key][x[0]]; return '<td class="' + wc(i, w) + '">' + (it ? esc(it.name) : '<span class="pp-none">정해지지 않음</span>') + "</td>";
+      }).join("") + "</tr>";
+    });
+    h += "</tbody>";
+    PP.PLATFORMS.forEach(function (p) {
+      if (plat !== "all" && plat !== p.id) return;
+      var slots = PP.SLOTS.filter(function (s) { return s.p === p.id; });
+      h += '<tbody class="pp-plat">';
+      slots.forEach(function (s, n) {
+        h += "<tr>" + (n ? "" : '<th scope="rowgroup" rowspan="' + slots.length + '" class="pp-spine"><b>' + esc(p.name) + "</b><span>" + esc(p.sub) + "</span></th>") +
+          '<th scope="row" class="pp-slot"><b>' + esc(s.name) + "</b><span>" + esc(s.desc) + "</span>" + (s.when ? "<span>" + esc(s.when) + "</span>" : "") + "</th>" +
+          weeks.map(function (w, i) { return '<td class="' + wc(i, w) + '">' + cellHTML(w, s, RES.plan[w.key][s.id]) + "</td>"; }).join("") + "</tr>";
+      });
+      h += "</tbody>";
+    });
+    gridEl.innerHTML = h + "</table>";
+
+    var und = FLAT.filter(function (it) { return !it.w._past && !PP.dayOf(it.date) && String(it.date).slice(0, 7) === ym && it.total >= 6; }).sort(function (a, b) { return b.total - a.total; }).slice(0, 8);
+    undatedEl.hidden = !und.length;
+    undatedEl.innerHTML = und.length ? "<h2>" + mLabel(ym) + " 공개, 날짜 미정</h2><p>날짜가 나오면 자동으로 편성됩니다.</p><ul>" + und.map(function (it) { return "<li><b>" + fmt2(it.total) + "</b>" + esc(it.name) + "<span>" + esc(it.분야) + "</span></li>"; }).join("") + "</ul>" : "";
+    document.getElementById("resetBtn").hidden = !monthKeys().length;
+  }
+  function refresh() { compute(); render(); }
+  // 보던 월·플랫폼을 주소에 남긴다(새로고침·링크 공유용). 예: #2026-12/ig
+  function readHash() { var a = location.hash.slice(1).split("/"); if (/^\d{4}-\d{2}$/.test(a[0])) ym = a[0]; if (PP.PLATFORMS.some(function (p) { return p.id === a[1]; })) plat = a[1]; }
+  function writeHash() { try { history.replaceState(null, "", "#" + ym + (plat === "all" ? "" : "/" + plat)); } catch (e) {} }
+
+  /* ---------- 칸 자세히 ---------- */
+  function placeOf(name) {
+    var k = RES.used[PP.same(name)]; if (!k) return "";
+    var a = k.split("|"), w = weekByKey(a[0]); return w ? wkLabel(w) + " " + PP.BY[a[1]].name : "";
+  }
+  function openCell(key) {
+    openKey = key;
+    var a = key.split("|"), wk = weekByKey(a[0]), slot = PP.BY[a[1]], c = RES.plan[a[0]][a[1]];
+    var pl = PP.PLATFORMS.filter(function (p) { return p.id === slot.p; })[0];
+    var h = '<div class="pd-top"><p>' + esc(pl.name + " " + slot.name) + "<span>" + wkLabel(wk) + " (" + wk.range + ')</span></p><button type="button" class="linkbtn" data-act="close">닫기</button></div>';
+    if (c && c.list) {
+      h += '<h2 id="cellTitle">이번 주 신작 ' + c.list.length + '편</h2><ol class="pd-list">' + c.list.map(function (r) { return "<li><b>" + fmt2(r.it.total) + "</b><span>" + esc(r.it.name) + "</span><em>" + esc(r.it.분야 + " " + openDisplay(String(r.it.date).slice(0, 10))) + "</em></li>"; }).join("") + "</ol>";
+      dlgBody.innerHTML = h; show(); return;
+    }
+    var it = c && c.it;
+    h += '<h2 id="cellTitle">' + (it ? esc(it.name) : c && c.off ? "쉬어 감" : "빈자리") + "</h2>";
+    if (it) {
+      h += '<p class="pd-meta"><b>총점 ' + fmt2(it.total) + "</b><span>" + (it.r.human != null ? "평가자 평균 " + fmt2(it.r.human) + "</span><span>" : "") + "AI " + fmt2(it.r.ai) + "</span>" +
+        "<span>" + esc(it.분야) + "</span><span>" + esc(openDisplay(it.date)) + "</span></p>";
+      h += "<h3>이 자리에 넣은 이유</h3><ul class=\"pd-why\">" + (c.manual ? "<li>" + (OVER[key] && OVER[key].by ? esc(OVER[key].by) + " 님이 골라 넣음" : "직접 골라 넣음") + "</li>" : "") + (c.why || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + (!c.manual && !(c.why || []).length ? "<li>이 자리에 맞는 작품 중 총점이 가장 높음</li>" : "") + "</ul>";
+      h += "<details><summary>AI 평가사유</summary>" + aiReasonLines(it.w.평가사유) + "</details>";
+    } else if (!c) h += '<p class="pd-empty">이 주에는 기준(총점 ' + (slot.min || 5) + "점 이상)에 맞는 작품이 없습니다. 아래에서 고르거나 쉬어 가세요.</p>";
+
+    var alts = RES.ranked(wk, slot.id).filter(function (r) { return !it || r.it.name !== it.name; }).slice(0, 6);
+    h += "<h3>다른 후보</h3>" + (alts.length ? '<ul class="pd-alts">' + alts.map(function (r) {
+      var at = placeOf(r.it.name);
+      return '<li><b>' + fmt2(r.it.total) + '</b><div><span class="pd-n">' + esc(r.it.name) + "</span><span>" + esc(r.it.분야 + " " + openDisplay(String(r.it.date).slice(0, 10))) + (at ? ", 지금은 " + esc(at) : "") + '</span></div><button type="button" class="btn ghost" data-act="pick" data-n="' + attr(r.it.name) + '" aria-label="' + attr(r.it.name + " 넣기") + '">넣기</button></li>';
+    }).join("") + "</ul>" : '<p class="pd-empty">이 자리에 맞는 다른 작품이 없습니다.</p>');
+
+    h += '<div class="pd-acts">';
+    if (it) {
+      var i = WEEKS.map(function (w) { return w.key; }).indexOf(wk.key);
+      h += '<label>다른 주로 옮기기 <select id="moveSel"><option value="">주 고르기</option>' + WEEKS.slice(Math.max(0, i - 4), i + 6).filter(function (w) { return w.key !== wk.key; }).map(function (w) { return '<option value="' + w.key + '">' + wkLabel(w) + " (" + w.range + ")</option>"; }).join("") + "</select></label>";
+    }
+    if (!(c && c.off)) h += '<button type="button" class="btn ghost" data-act="off">이 주는 쉬어 감</button>';
+    if (OVER[key]) h += '<button type="button" class="btn ghost" data-act="auto">자동 편성으로 되돌리기</button>';
+    dlgBody.innerHTML = h + "</div>"; show();
+  }
+  function show() { if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
+  function commit(msg, prev) {
+    var key = openKey; dlg.close(); refresh();
+    var el = gridEl.querySelector('[data-k="' + key + '"]'); if (el) el.focus();
+    store(prev, msg);
+  }
+  function put(key, name) {   // 한 작품은 한 자리: 직접 고른 다른 자리가 있으면 비운다
+    Object.keys(OVER).forEach(function (k) { if (OVER[k].name && PP.same(OVER[k].name) === PP.same(name)) delete OVER[k]; });
+    OVER[key] = { name: name };
   }
 
   function boot() {
-    monthTabsEl.addEventListener("click", function (e) {
-      var b = e.target.closest ? e.target.closest(".month-tab") : null;
-      if (b) renderMonth(b.getAttribute("data-m"));
+    monthTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".month-tab"); if (!b) return; ym = b.getAttribute("data-m"); wkIdx = -1; render(); writeHash(); monthTabsEl.querySelector('[data-m="' + ym + '"]').focus(); });
+    platTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".qv"); if (!b) return; plat = b.getAttribute("data-p"); render(); writeHash(); platTabsEl.querySelector('[data-p="' + plat + '"]').focus(); });
+    weekTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".pp-wt"); if (!b) return; wkIdx = +b.getAttribute("data-i"); render(); weekTabsEl.querySelector('[data-i="' + wkIdx + '"]').focus(); });
+    gridEl.addEventListener("click", function (e) { var b = e.target.closest(".pp-cell"); if (b) openCell(b.getAttribute("data-k")); });
+    dlg.addEventListener("click", function (e) {
+      if (e.target === dlg) { dlg.close(); return; }
+      var b = e.target.closest("[data-act]"); if (!b) return;
+      var act = b.getAttribute("data-act"), name = b.getAttribute("data-n"), prev = copyPlan();
+      if (act === "close") dlg.close();
+      else if (act === "pick") { put(openKey, name); commit("바꿨습니다", prev); }
+      else if (act === "off") { OVER[openKey] = { off: true }; commit("쉬어 가는 주로 바꿨습니다", prev); }
+      else if (act === "auto") { delete OVER[openKey]; commit("자동 편성으로 되돌렸습니다", prev); }
     });
-
-    // 행 클릭 → 평가사유(AI·평가자1·2) 펼침/접기 (펼친 영역 내부 클릭은 무시)
-    weeksEl.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest(".eval-reasons")) return;
-      var pick = e.target.closest ? e.target.closest(".pick") : null;
-      if (!pick) return;
-      var box = pick.querySelector(".eval-reasons");
-      if (!box) return;
-      var open = !box.hasAttribute("hidden");
-      if (open) box.setAttribute("hidden", ""); else box.removeAttribute("hidden");
-      pick.classList.toggle("open", !open);
-      pick.querySelector(".t-btn").setAttribute("aria-expanded", !open);
+    dlg.addEventListener("change", function (e) {
+      if (e.target.id !== "moveSel" || !e.target.value) return;
+      var a = openKey.split("|"), name = RES.plan[a[0]][a[1]].it.name, to = weekByKey(e.target.value), prev = copyPlan();
+      delete OVER[openKey]; put(to.key + "|" + a[1], name); commit(wkLabel(to) + "로 옮겼습니다", prev);
     });
-
-    SAVED = loadLocal();
-    buildFlat();
-    renderAll();   // 정적 데이터 + 로컬 점수 기준 즉시 표시
-    document.getElementById("genFoot").textContent =
-      ((DATASETS[0] && DATASETS[0].meta && DATASETS[0].meta.generated_at) ? "데이터 기준: " + DATASETS[0].meta.generated_at + " · " : "") +
-      "원본: 평가 숏리스트 연동";
-
-    // 서버에서 올린 작품(shortlist) + 점수(evaluations) 병합 후 갱신
-    supaMerge(function () { buildFlat(); renderAll(); });
-
-    // 다른 탭/창에서 평가 점수가 바뀌면 즉시 반영
-    window.addEventListener("storage", function (e) {
-      if (e.key === SAVE_KEY) { SAVED = loadLocal(); renderAll(); }
+    document.getElementById("resetBtn").addEventListener("click", function () {
+      if (this.getAttribute("data-sure") !== "1") { this.setAttribute("data-sure", "1"); this.textContent = "한 번 더 누르면 " + mLabel(ym) + (SHARED ? " 편성을 팀 전체에서 되돌립니다" : " 편성을 되돌립니다"); var b = this; setTimeout(function () { b.removeAttribute("data-sure"); b.textContent = "이 달 바꾼 것 모두 되돌리기"; }, 4000); return; }
+      var prev = copyPlan(); monthKeys().forEach(function (k) { delete OVER[k]; }); refresh(); store(prev, mLabel(ym) + "을 자동 편성으로 되돌렸습니다");
     });
-    // 페이지 복귀 시 로컬 최신화
-    window.addEventListener("focus", function () { SAVED = loadLocal(); renderAll(); });
+    document.getElementById("rules").innerHTML = PP.PLATFORMS.map(function (p) { return "<div><dt>" + esc(p.name) + "</dt><dd>" + esc(p.rule) + "</dd></div>"; }).join("");
+
+    SAVED = loadLocal(); loadPlan(); readHash(); buildFlat(); refresh();
+    document.getElementById("genFoot").textContent = (DATASETS[0] && DATASETS[0].meta && DATASETS[0].meta.generated_at) ? "데이터 기준: " + DATASETS[0].meta.generated_at : "";
+    planNote();
+    function redraw() { if (!dlg.open) refresh(); else dlg.addEventListener("close", refresh, { once: true }); }
+    supaMerge(function () { buildFlat(); pullPlan().then(redraw); });
+    // 다른 사람이 바꾼 편성 가져오기: 화면으로 돌아올 때, 그리고 켜 둔 동안 30초마다
+    function sync() { if (SHARED && !document.hidden) pullPlan().then(function (c) { if (c) redraw(); }); }
+    document.addEventListener("visibilitychange", sync); setInterval(sync, 30000);
+    // 다른 탭에서 점수나 편성을 바꾸면 바로 반영
+    window.addEventListener("storage", function (e) { if (e.key === SAVE_KEY || e.key === PLAN_KEY) { if (e.key === SAVE_KEY) SAVED = loadLocal(); loadPlan(); if (!dlg.open) refresh(); } });
   }
 
   /* ---------- 접근 암호 게이트 (평가 페이지와 세션 공유) ---------- */

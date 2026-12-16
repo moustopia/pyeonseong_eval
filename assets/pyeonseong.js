@@ -293,7 +293,7 @@
     if (c && c.off) return '<button type="button" class="pp-cell is-off" data-k="' + key + '" aria-haspopup="dialog" aria-label="' + attr(label + " 쉬어 감, 바꾸기") + '">쉬어 감<span class="pp-tag hand">직접 고름</span></button>';
     if (!c) return '<button type="button" class="pp-cell is-empty" data-k="' + key + '" aria-haspopup="dialog" aria-label="' + attr(label + " 빈자리, 작품 고르기") + '">빈자리</button>';
     return '<button type="button" class="pp-cell" data-k="' + key + '" aria-haspopup="dialog">' +
-      '<span class="pp-name">' + esc(c.it.name) + "</span>" +
+      '<span class="pp-name" title="' + attr(c.it.name) + '">' + esc(c.it.name) + "</span>" +
       '<span class="pp-meta"><b>' + fmt2(c.it.total) + "</b><span>" + esc(c.it.분야) + "</span><span>" + esc(openDisplay(String(c.it.date).slice(0, 10))) + "</span></span>" +
       (c.manual ? '<span class="pp-tag hand">직접 고름</span>' : "") + (c.linked && !c.manual ? '<span class="pp-tag">메인 테마 이어 가기</span>' : "") + "</button>";
   }
@@ -327,9 +327,10 @@
       return "<tbody>" + (real ? line("real", TAG_REAL, real, true) : "") + line("ai", TAG_AI, ai, !real) + "</tbody>";
     }
     function anyReal(id) { return weeks.some(function (w) { return (ACTUAL[w.key] || {})[id]; }); }
-    var h = card("pp-themes", "이 달의 테마", "", [["theme", "메인 테마"], ["sub", "서브 테마"]].map(function (x) {
+    // 테마는 전체에서만. 플랫폼을 고르면 그 플랫폼 표가 맨 위에 온다
+    var h = plat !== "all" ? "" : card("pp-themes", "이 달의 테마", "", [["theme", "메인 테마"], ["sub", "서브 테마"]].map(function (x) {
       return rows("<b>" + x[1] + "</b>", anyReal(x[0]) && function (w) { var a = (ACTUAL[w.key] || {})[x[0]]; return realHTML(a && { t: a }); },
-        function (w) { var it = RES.plan[w.key][x[0]]; return '<div class="pp-th-ai">' + (it ? esc(it.name) : '<span class="pp-none">정해지지 않음</span>') + "</div>"; });
+        function (w) { var it = RES.plan[w.key][x[0]]; return '<div class="pp-th-ai"' + (it ? ' title="' + attr(it.name) + '"' : "") + ">" + (it ? esc(it.name) : '<span class="pp-none">정해지지 않음</span>') + "</div>"; });
     }).join(""));
     PP.PLATFORMS.forEach(function (p) {
       if (plat !== "all" && plat !== p.id) return;
@@ -402,10 +403,10 @@
   }
 
   function boot() {
-    monthTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".month-tab"); if (!b) return; ym = b.getAttribute("data-m"); wkIdx = -1; render(); writeHash(); monthTabsEl.querySelector('[data-m="' + ym + '"]').focus(); });
-    platTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".qv"); if (!b) return; plat = b.getAttribute("data-p"); render(); writeHash(); platTabsEl.querySelector('[data-p="' + plat + '"]').focus(); });
-    weekTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".pp-wt"); if (!b) return; wkIdx = +b.getAttribute("data-i"); render(); weekTabsEl.querySelector('[data-i="' + wkIdx + '"]').focus(); });
-    modeTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".qv"); if (!b) return; mode = b.getAttribute("data-v"); render(); modeTabsEl.querySelector('[data-v="' + mode + '"]').focus(); });
+    monthTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".month-tab"); if (!b) return; ym = b.getAttribute("data-m"); wkIdx = -1; render(); writeHash(); if (!e.detail) monthTabsEl.querySelector('[data-m="' + ym + '"]').focus(); });
+    platTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".qv"); if (!b) return; plat = b.getAttribute("data-p"); render(); writeHash(); if (!e.detail) platTabsEl.querySelector('[data-p="' + plat + '"]').focus(); });
+    weekTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".pp-wt"); if (!b) return; wkIdx = +b.getAttribute("data-i"); render(); if (!e.detail) weekTabsEl.querySelector('[data-i="' + wkIdx + '"]').focus(); });
+    modeTabsEl.addEventListener("click", function (e) { var b = e.target.closest(".qv"); if (!b) return; mode = b.getAttribute("data-v"); render(); if (!e.detail) modeTabsEl.querySelector('[data-v="' + mode + '"]').focus(); });
     NARROW.addEventListener("change", render);
     gridEl.addEventListener("click", function (e) { var b = e.target.closest(".pp-cell"); if (b) openCell(b.getAttribute("data-k")); });
     dlg.addEventListener("click", function (e) {

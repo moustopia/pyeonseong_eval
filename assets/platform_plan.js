@@ -239,10 +239,10 @@
         if (r) { cells[id] = r; used[same(r.it.name)] = wk.key + "|" + id; }
       });
     }
-    // 0) TALK 대작 특집(사용자 결정 12/16): 그 주에 공개하는 영화·드라마 중 화제성 9 이상, 영향성 7 이상에서 가장 화제인 한 편
+    // 0) TALK 대작 특집(사용자 결정 12/16): 그 주에 공개하는 영화·드라마 중 화제성 8 이상, 영향성 7 이상에서 가장 화제인 한 편
     weeks.forEach(function (wk) {
       if (plan[wk.key].yt_talk) return;
-      var big = (pool[wk.key] || []).filter(function (it) { return (it.분야 === "영화" || it.분야 === "OTT·드라마") && it.t.buzz >= 9 && it.t.reach >= 7 && !used[same(it.name)]; })
+      var big = (pool[wk.key] || []).filter(function (it) { return (it.분야 === "영화" || it.분야 === "OTT·드라마") && it.t.buzz >= 8 && it.t.reach >= 7 && !used[same(it.name)]; })
         .map(function (it) { return rate("yt_talk", { it: it, late: 0 }); }).filter(function (r) { return r && r.it.total >= 6; })
         .sort(function (a, b) { return b.it.t.buzz - a.it.t.buzz || order(a, b); })[0];
       if (!big) return;

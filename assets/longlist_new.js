@@ -519,6 +519,9 @@
     var foot = document.getElementById("genFoot");
     if (foot) foot.textContent = "신규 작품 롱리스트 · 입력 베이스 " + (DATA.base || "-") + " · 생성 " + (DATA.generated_at || "-");
 
+    var j = window.EvalJump();   // 홈에서 카테고리를 누르고 들어온 경우
+    if (window.EvalCats.LIST.indexOf(j.cat) >= 0) state.group = j.cat;
+    if (j.isNew) state.view = "new";
     renderTabs();
     rebuildFilterOptions();
     wireMS("ms-src", srcSet); wireMS("ms-cat", catSet); wireMS("ms-nat", natSet); wireMS("ms-month", monthSet);

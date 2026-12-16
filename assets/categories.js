@@ -37,6 +37,24 @@
   function byName(a, b) { return nameKey(a).localeCompare(nameKey(b), "ko", { numeric: true }); }
   window.EvalCats = { LIST: LIST, of: of, byName: byName };
 
+  /* ---------- "신규" = 이번 발행에서 새로 들어온 작품 ----------
+   * 자료에 적힌 _diff 는 바로 앞 배포와 비교한 값이라 같은 주에 다시 배포하면 지워진다.
+   * 홈과 같은 기준(home_data.js, build_home.py)으로 바꿔 끼운다. 자료를 만든 시각이 다르면 건드리지 않는다. */
+  var HD = window.HOME_DATA, L = window.LONGLIST, DS = window.LONGLIST_DATASETS;
+  function mark(works, set, key) { works.forEach(function (w) { w._diff = set.has(w[key]) ? "new" : ""; }); }
+  if (HD && HD.base) {
+    if (DS && DS.some(function (d) { return d.meta.generated_at === HD.built; })) {
+      var fresh = new Set([].concat.apply([], HD.cats.map(function (c) { return c.works.map(function (w) { return w.name; }); })));
+      DS.forEach(function (d) { mark(d.works, fresh, "콘텐츠명"); });
+    }
+    if (L && L.generated_at === HD.built) mark(L.works, new Set(HD.longIds), "번호");
+  }
+  // 홈에서 넘어온 주소: #카테고리 또는 #카테고리/작품 이름 또는 #카테고리/new
+  window.EvalJump = function () {
+    var a = location.hash.slice(1).split("/").map(function (x) { try { return decodeURIComponent(x); } catch (e) { return ""; } });
+    return { cat: a[0] || "", isNew: a[1] === "new", q: a[1] && a[1] !== "new" ? a[1] : "" };
+  };
+
   /* ---------- 지난 작품 (이번 달 어제까지 + 앞의 두 달) ----------
    * 공개일이 지나면 본 목록에서 빠지므로 build_past.py 가 따로 만든 파일에서 읽는다. 고를 때만 불러온다. */
   var now = new Date(), got = {};

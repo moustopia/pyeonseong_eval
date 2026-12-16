@@ -1099,12 +1099,21 @@
     });
   }
 
+  // 홈에서 카테고리나 작품을 누르고 들어온 경우 (#영화, #영화/new, #영화/작품 이름)
+  function jump() {
+    var j = window.EvalJump();
+    DATASETS.forEach(function (d, i) { if (d.label === j.cat) activeIdx = i; });
+    if (j.isNew) view = "new";
+    if (j.q) { query = j.q; document.getElementById("f-q").value = j.q; }
+  }
+
   /* ---------- boot (게이트 통과 후 실행) ---------- */
   function boot() {
     wireOnce();
     wireLoginUI();
     function finish() {
       assembleDatasets();
+      jump();
       buildTabs();
       loadDataset(activeIdx);          // loadDataset 내부에서 fetchAll(점수)까지 수행
       if (!sbEnabled) setSync(window.EvalOffline);

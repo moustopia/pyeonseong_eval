@@ -3,19 +3,21 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>숏리스트 — 편성회의 Agent</title>
+<title>홈 — 편성회의 Agent</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zl" />
-<link rel="stylesheet" href="assets/ux.css?v=20261216zl" />
+<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zm" />
+<link rel="stylesheet" href="assets/ux.css?v=20261216zm" />
+<link rel="stylesheet" href="assets/home.css?v=20261216zm" />
 </head>
 <body>
 <header class="topbar">
   <div class="wrap inner">
     <a class="brand" href="index.html"><img src="assets/logo_lifeplus_tv_w.png" width="151" height="18" alt="LIFEPLUS TV" /><span class="brand-name">편성회의 Agent</span></a>
     <nav class="nav">
+      <a href="index.html" data-page="index.html">홈</a>
       <a href="longlist_new.html" data-page="longlist_new.html">롱리스트</a>
-      <a href="index.html" data-page="index.html">숏리스트</a>
+      <a href="shortlist.html" data-page="shortlist.html">숏리스트</a>
       <a href="pyeonseong.html" data-page="pyeonseong.html">월 편성</a>
       <a href="geonui.html" data-page="geonui.html">실무자 건의</a>
     </nav>
@@ -24,86 +26,32 @@
 
 <main class="wrap">
   <div class="section-head">
-    <h1>숏리스트</h1>
+    <h1 id="issue">이번 발행</h1>
     <div class="meta" id="meta"></div>
   </div>
 
-  <!-- 평가자 로그인 상태 · 내 진행 상황 -->
   <div class="authbar" id="authbar">
     <span class="auth-dot" id="authDot"></span>
     <span id="authStatus"></span>
-    <span class="progress" id="progress" hidden>평가 완료 <b></b><span class="pg-track"><i></i></span></span>
-    <span class="sync-status" id="syncStatus" role="status"></span>
-    <button class="btn ghost" id="syncBtn" type="button">새로고침</button>
     <button class="btn" id="authBtn" type="button">로그인</button>
   </div>
 
-  <!-- 카테고리 -->
-  <div class="cat-tabs" id="catTabs"></div>
-
-  <!-- 달 고르기 -->
-  <div class="periods" id="periods" role="group" aria-label="달 고르기"></div>
-
-  <!-- 빠른 보기 -->
-  <div class="quick" id="quickViews" role="group" aria-label="빠른 보기"></div>
-
-  <!-- 검색 · 정렬 · 필터 -->
-  <div class="filterbar" id="filterbar">
-    <input type="search" id="f-q" placeholder="제목, 출연, 장소 검색" aria-label="검색" autocomplete="off" />
-    <select id="f-sort" aria-label="정렬">
-      <option value="total">총점 높은 순</option>
-      <option value="date">시작일 빠른 순</option>
-      <option value="name">이름순</option>
-    </select>
-    <button type="button" class="btn ghost filter-btn" id="filterBtn" aria-expanded="false" aria-controls="filterFields">필터 <span id="filterN"></span></button>
-    <div class="filter-fields" id="filterFields">
-      <div class="fgroup" id="fg-유형"><span class="flabel" id="lbl-유형">유형</span>
-        <div class="ms" id="ms-유형">
-          <button type="button" class="ms-btn" id="ms-유형-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="lbl-유형 ms-유형-btn">전체</button>
-          <div class="ms-panel" id="ms-유형-panel" hidden></div>
-        </div>
-      </div>
-      <div class="fgroup" id="fg-국가"><span class="flabel" id="lbl-국가">국가·지역</span>
-        <div class="ms" id="ms-국가">
-          <button type="button" class="ms-btn" id="ms-국가-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="lbl-국가 ms-국가-btn">전체</button>
-          <div class="ms-panel" id="ms-국가-panel" hidden></div>
-        </div>
-      </div>
-      <div class="fgroup" id="fg-공개월"><span class="flabel" id="lbl-공개월">시작 시기</span>
-        <div class="ms" id="ms-공개월">
-          <button type="button" class="ms-btn" id="ms-공개월-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="lbl-공개월 ms-공개월-btn">전체</button>
-          <div class="ms-panel" id="ms-공개월-panel" hidden></div>
-        </div>
-      </div>
-      <div class="fgroup">
-        <label class="flabel" for="f-ai">AI 평점 <b id="f-ai-val">전체</b> 이상</label>
-        <input type="range" id="f-ai" min="0" max="9" step="0.5" value="0" />
-      </div>
+  <section aria-labelledby="h-new">
+    <div class="hm-head">
+      <h2 id="h-new">새로 들어온 작품</h2>
+      <p id="newNote"></p>
     </div>
-  </div>
+    <div class="hm-cats" id="cats"></div>
+    <p class="hm-src" id="sources"></p>
+  </section>
 
-  <div class="list-head">
-    <span class="count" id="count" aria-live="polite"></span>
-    <button class="linkbtn" id="resetBtn" type="button" hidden>조건 모두 지우기</button>
-    <button class="linkbtn" id="exportBtn" type="button">이 목록 엑셀(CSV)로 저장</button>
-  </div>
-
-  <div class="wk-list">
-    <div class="wk-cols" aria-hidden="true">
-      <span>총점</span><span>작품</span>
-      <div class="mx-row"><span></span><span class="mx-v">화제성</span><span class="mx-v">독창성</span><span class="mx-v">근접성</span><span class="mx-v">영향성</span><span class="mx-r">평점</span></div>
+  <section aria-labelledby="h-act">
+    <div class="hm-head">
+      <h2 id="h-act">평가 활동</h2>
+      <p id="actNote"></p>
     </div>
-    <div id="rows"></div>
-  </div>
-  <button class="btn ghost more-btn" id="moreBtn" type="button" hidden></button>
-  <div class="empty" id="empty" style="display:none"><p></p><button class="btn ghost" id="emptyReset" type="button">전체 보기</button></div>
-
-  <div class="lle-hint">
-    <p>작품 이름을 누르면 줄거리와 평가 이유가 펼쳐집니다.</p>
-    <p>점수는 0~10 사이로 넣고, 엔터를 누르면 다음 칸으로 갑니다. 넣는 즉시 저장되며 네 칸을 모두 채우면 평가 완료로 셉니다.</p>
-    <p>총점은 평가자 평균 70%와 AI 점수 30%를 합한 값입니다. 평가자 점수가 아직 없으면 AI 점수가 총점입니다.</p>
-    <p>누가 몇 점을 줬는지는 내부 평가자로 로그인했을 때만 보입니다. 로그인 전이나 코치 로그인에서는 평균만 보입니다.</p>
-  </div>
+    <div class="hm-act" id="activity" aria-live="polite"><p class="hm-wait">불러오는 중…</p></div>
+  </section>
 </main>
 
 <!-- 접근 암호 게이트 -->
@@ -129,10 +77,11 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=20261216d"></script>
-<script src="longlist_data.js?v=20261216h"></script>
+<script src="home_data.js?v=20261216h"></script>
 <script src="assets/common.js?v=20260713a"></script>
-<script src="assets/categories.js?v=20261216zl"></script>
-<script src="assets/evaluators.js?v=20261216zl"></script>
-<script src="assets/longlist_eval.js?v=20261216zl"></script>
+<script src="assets/categories.js?v=20261216zm"></script>
+<script src="assets/evaluators.js?v=20261216zm"></script>
+<script src="assets/scores.js?v=20261216zm"></script>
+<script src="assets/home.js?v=20261216zm"></script>
 </body>
 </html>

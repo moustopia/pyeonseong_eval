@@ -295,7 +295,7 @@
     return '<button type="button" class="pp-cell" data-k="' + key + '" aria-haspopup="dialog">' +
       '<span class="pp-name" title="' + attr(c.it.name) + '">' + esc(c.it.name) + "</span>" +
       '<span class="pp-meta"><b>' + fmt2(c.it.total) + "</b><span>" + esc(c.it.탭) + "</span><span>" + esc(openDisplay(String(c.it.date).slice(0, 10))) + "</span></span>" +
-      (c.manual ? '<span class="pp-tag hand">직접 고름</span>' : "") + (c.linked && !c.manual ? '<span class="pp-tag">메인 테마 이어 가기</span>' : "") + "</button>";
+      (c.manual ? '<span class="pp-tag hand">직접 고름</span>' : "") + (c.special && !c.manual ? '<span class="pp-tag">특집</span>' : "") + (c.linked && !c.manual ? '<span class="pp-tag">메인 테마 이어 가기</span>' : "") + "</button>";
   }
   function render() {
     if (!MONTHS.length) { gridEl.innerHTML = '<div class="empty">평가된 작품이 없습니다. 숏리스트 데이터를 먼저 만들어 주세요.</div>'; return; }

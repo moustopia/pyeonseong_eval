@@ -11,7 +11,7 @@
 
   var PLATFORMS = [
     { id: "yt", name: "유튜브", sub: "LIFEPLUS TV",
-      rule: "오래 이야기할 수 있는 큰 작품과 배우·감독을 앞에 둡니다. 주중에 공개한 작품은 다음 주 월요일 HOT&NEW에, 애니·게임·전시는 딥다이브에 넣습니다." },
+      rule: "TALK에는 작품성을 인정받았거나 사람과 삶을 이야기할 수 있는 작품을 넣습니다. 큰 화제작이 공개되는 주에는 특집으로 다룹니다. 주중에 공개한 작품은 다음 주 월요일 HOT&NEW에, 애니·게임·전시는 딥다이브에 넣습니다." },
     { id: "ig", name: "인스타그램", sub: "@lifeplus_h",
       rule: "사람과 마음에 관한 이야기, 지금 가 볼 수 있는 곳을 고릅니다. 지방 행사는 뺍니다." },
     { id: "app", name: "트라이브", sub: "앱",
@@ -19,7 +19,7 @@
   ];
 
   var SLOTS = [
-    { id: "yt_talk",  p: "yt",  name: "라플위클리 TALK", when: "금 11시", desc: "3MC 주제 토크", min: 5, prefer: 6, carry: 8 },
+    { id: "yt_talk",  p: "yt",  name: "라플위클리 TALK", when: "금 11시", desc: "3MC 콘텐츠 큐레이션", min: 5, prefer: 6, carry: 8 },
     { id: "yt_hot",   p: "yt",  name: "라플위클리 HOT&NEW", when: "월 5시", desc: "신작·화제작, 인터뷰", monday: true },
     { id: "yt_deep",  p: "yt",  name: "라플위클리 딥다이브", when: "수 5시", desc: "애니·게임·아트의 과학", carry: 4 },
     { id: "yt_art",   p: "yt",  name: "UNLOCK ART", when: "", desc: "전시 쇼츠·미드폼" },
@@ -34,7 +34,7 @@
   var MIN = 5;          // 총점이 이보다 낮으면 편성하지 않고 빈자리로 둔다
   var CARRY = 2;        // 빈자리는 최근 2주 안에 시작한 작품까지 찾는다
   var CARRY_COST = 0.4; // 한 주 지날 때마다 빼는 점수
-  // TALK(carry: 8)는 신작이 아니어도 주제로 다루는 자리라, 그래도 비면 최근 8주까지 넓혀 채운다. 3주째부터는 한 주에 0.1만 뺀다
+  // TALK(carry: 8)는 신작이라서 고르는 자리가 아니다. 공개가 지난 작품도 한 주에 0.1만 빼고, 비면 최근 8주까지 넓혀 채운다
   function lateCost(k) { return Math.min(k, CARRY) * CARRY_COST + Math.max(0, k - CARRY) * 0.1; }
 
   /* ---------- 작품 성격 읽기 ---------- */
@@ -44,7 +44,15 @@
   var CONCERT_FILM = /LIVE VIEWING|라이브 ?뷰잉|공연 ?실황|콘서트 실황|인 시네마/i;
   var MIND = /심리|성격|감정|관계|불안|외로|고독|우정|사랑|이별|가족|죽음|상실|위로|행복|성장|자존|마음/;
   var SCI = /SF|과학|우주|인공지능|로봇|공룡|화석|외계|미래|양자|좀비|감염|바이러스|크리처|괴수|뇌과학|(^|[^A-Za-z])AI([^A-Za-z]|$)/;
-  var SERIES = /시즌 ?\d|파트|[:：]|속편|후속|시리즈|프랜차이즈|리메이크|\d$/;
+
+  // 작품성 신호: 주요 영화제·시상식 이력이나 거장. "수상 이력 없음"처럼 부정하는 문장은 뺀다 (근거: 분석_라플위클리_선정안목_2026-12-16.md)
+  var ACCLAIM = /(칸|베를린|베니스|선댄스|로카르노|토론토)(?![^.\n]{0,6}시리즈)[^.\n]{0,16}(수상|경쟁|초청|감독주간|심사위원)|국제영화제[^.\n]{0,16}(수상|경쟁|작품상)|황금(곰|종려|사자)|은사자상|(오스카|아카데미)[^.\n]{0,12}(수상|후보|감독|작품상|각본상|주연상)|에미상[^.\n]{0,16}수상|퓰리처상|노벨문학상|부커상|거장/;
+  var MASTERS = /스필버그|리들리 스콧|크리스토퍼 놀란|고레에다|팀 버튼|구아다니노|핀처|그레타 거윅|폴 토마스 앤더슨|코엔|빌뇌브|박찬욱|봉준호|이창동|스코세이지|스콜세지|린클레이터|웨스 앤더슨|하마구치|이냐리투|파라디/;
+  var REAL = /실화|실존 ?인물|전기 ?영화|회고록|실제 사건|사회 ?(문제|이슈|고발)|다큐멘터리/;
+  function acclaimed(w) {
+    if (MASTERS.test(s(w.감독))) return true;
+    return [s(w.평가사유), s(w.줄거리), s(w.개요)].join("\n").split(/[.\n]/).some(function (x) { return ACCLAIM.test(x) && !/없|않|아니|미확인|불확실|기대|노린|노릴|역자|번역자|간접|중급 거장|가리킨다/.test(x); });
+  }
 
   function s(v) { return v == null ? "" : String(v); }
   function n(v) { v = Number(v); return isNaN(v) ? 0 : v; }
@@ -62,7 +70,7 @@
       game: type === "e스포츠" || it.분야 === "게임" || /게임/.test(genre),
       sci: SCI.test(genre + " " + it.name) || (it.분야 === "전시" && SCI.test(story)) || type === "과학",
       mind: ((story + " " + it.name).match(MIND) || [""])[0],
-      series: SERIES.test(it.name),
+      acclaim: acclaimed(w), real: REAL.test(story + " " + genre),
       local: /[–—-]\s*(부산|대구|대전|광주|울산|세종|제주|전주|창원|천안|청주)/.test(it.name) || (!CAPITAL.test(where) && LOCAL.test(where)),
       concertFilm: CONCERT_FILM.test([it.name, genre, s(w.세부유형)].join(" ")),
       people: people(w).length > 1,
@@ -84,10 +92,13 @@
     if (slotId === "yt_talk") {
       if (!screen && t.cat !== "도서") return null;
       if (t.kids || t.type === "예능") return null;
-      if (t.cat === "도서") { if (!/소설|에세이|인문|과학/.test(t.type)) return null; if (t.total < 6) return null; add(t.total < 7 ? -1 : -0.5, "책을 주제로 한 회차"); }
-      if (t.buzz >= 8 && t.reach >= 7) add(1, "화제성과 영향성이 모두 높아 한 시간 토크를 끌고 갈 수 있음");
-      if (t.series) add(0.3, "앞선 작품까지 묶어 이야기할 수 있음");
-      if (t.mind) add(0.2, "주제 키워드로 '" + t.mind + "'을(를) 잡을 수 있음");
+      if (t.cat === "도서") { if (!/소설|에세이|인문|과학/.test(t.type)) return null; if (t.total < 6) return null; add(t.total < 7 ? -1 : -0.5, "책도 TALK에서 꾸준히 소개해 옴"); }
+      // 3MC가 실제로 고른 작품의 공통점. 화제성·규모·신작 여부로는 더하지 않는다
+      if (t.acclaim) add(1, "영화제·시상식에서 인정받았거나 거장의 작품");
+      if (t.mind) add(0.4, "사람의 감정과 관계, 삶을 이야기할 수 있음");
+      if (t.real) add(0.3, "실화나 사회 이야기를 다룸");
+      else if (t.sci || t.ani || t.game) add(0.3, "과학·만화·게임으로 풀어낼 거리가 있음");
+      if (!t.acclaim && !t.mind && !t.real && !t.sci && !t.ani && !t.game) add(-0.5);
     } else if (slotId === "yt_hot") {
       if (!(screen || t.musical || t.cat === "전시") || t.kids || t.local) return null;
       if (screen) add(0.5, "매주 신작을 소개하는 자리와 맞음");
@@ -186,8 +197,8 @@
     function rate(slotId, c) {
       if (c.it.total == null) return null;
       var f = fit(slotId, c.it.t); if (!f) return null;
-      var why = f.why.slice(); if (c.late) why.push(c.late > CARRY ? c.late + "주 전 작품이지만 TALK는 신작이 아니어도 주제로 다룰 수 있음" : c.late + "주 전에 시작했지만 빈자리를 채울 만큼 점수가 높음");
-      var cost = lateCost(c.late), pre = false;
+      var why = f.why.slice(); if (c.late) why.push(slotId === "yt_talk" ? c.late + "주 전에 공개했지만 TALK는 신작이 아니어도 소개함" : c.late + "주 전에 시작했지만 빈자리를 채울 만큼 점수가 높음");
+      var cost = slotId === "yt_talk" ? c.late * 0.1 : lateCost(c.late), pre = false;
       if (BY[slotId].monday && dayOf(c.it.date).getDay() !== 1) {   // 월요일 자리: 주중 공개작은 다음 주 월요일이 제때다
         if (c.late === 0) { pre = true; cost = 0.6; why.push("공개 전에 먼저 소개"); }
         else { cost = (c.late - 1) * CARRY_COST; if (c.late === 1) { why.pop(); why.push("지난주 공개작을 다음 월요일에 바로 이어 다룸"); } }
@@ -228,6 +239,16 @@
         if (r) { cells[id] = r; used[same(r.it.name)] = wk.key + "|" + id; }
       });
     }
+    // 0) TALK 대작 특집(사용자 결정 12/16): 그 주에 공개하는 영화·드라마 중 화제성 9 이상, 영향성 7 이상에서 가장 화제인 한 편
+    weeks.forEach(function (wk) {
+      if (plan[wk.key].yt_talk) return;
+      var big = (pool[wk.key] || []).filter(function (it) { return (it.분야 === "영화" || it.분야 === "OTT·드라마") && it.t.buzz >= 9 && it.t.reach >= 7 && !used[same(it.name)]; })
+        .map(function (it) { return rate("yt_talk", { it: it, late: 0 }); }).filter(function (r) { return r && r.it.total >= 6; })
+        .sort(function (a, b) { return b.it.t.buzz - a.it.t.buzz || order(a, b); })[0];
+      if (!big) return;
+      big.special = true; big.why = ["이번 주 가장 화제인 대작이라 특집으로 다룸"].concat(big.why);
+      plan[wk.key].yt_talk = big; used[same(big.it.name)] = wk.key + "|yt_talk";
+    });
     // 1) 라플위클리 세 자리를 모든 주에서 먼저 정한다(실제 편성도 유튜브 주제가 먼저 서고 앱이 따라간다)
     var LEAD = ["yt_talk", "yt_hot", "yt_deep"];
     weeks.forEach(function (wk) { fill(wk, LEAD); });

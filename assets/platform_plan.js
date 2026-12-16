@@ -239,15 +239,19 @@
         if (r) { cells[id] = r; used[same(r.it.name)] = wk.key + "|" + id; }
       });
     }
-    // 0) TALK 대작 특집(사용자 결정 12/16): 그 주에 공개하는 영화·드라마 중 화제성 8 이상, 영향성 7 이상에서 가장 화제인 한 편
-    weeks.forEach(function (wk) {
-      if (plan[wk.key].yt_talk) return;
+    // 0) TALK 대작 특집(사용자 결정 12/16): 그 주에 공개하는 영화·드라마 중 화제성 8 이상, 영향성 7 이상에서 가장 화제인 한 편.
+    //    2주 연속 특집은 피한다. 붙어 있는 주끼리는 더 화제인 작품(같으면 편성 점수가 높은 쪽)을 남긴다
+    function bigger(a, b) { return b.it.t.buzz - a.it.t.buzz || order(a, b); }
+    var special = {};
+    weeks.map(function (wk, i) {
+      if (plan[wk.key].yt_talk) return null;
       var big = (pool[wk.key] || []).filter(function (it) { return (it.분야 === "영화" || it.분야 === "OTT·드라마") && it.t.buzz >= 8 && it.t.reach >= 7 && !used[same(it.name)]; })
-        .map(function (it) { return rate("yt_talk", { it: it, late: 0 }); }).filter(function (r) { return r && r.it.total >= 6; })
-        .sort(function (a, b) { return b.it.t.buzz - a.it.t.buzz || order(a, b); })[0];
-      if (!big) return;
-      big.special = true; big.why = ["이번 주 가장 화제인 대작이라 특집으로 다룸"].concat(big.why);
-      plan[wk.key].yt_talk = big; used[same(big.it.name)] = wk.key + "|yt_talk";
+        .map(function (it) { return rate("yt_talk", { it: it, late: 0 }); }).filter(function (r) { return r && r.it.total >= 6; }).sort(bigger)[0];
+      return big ? { i: i, wk: wk, r: big } : null;
+    }).filter(Boolean).sort(function (a, b) { return bigger(a.r, b.r); }).forEach(function (x) {
+      if (special[x.i - 1] || special[x.i + 1]) return;
+      special[x.i] = true; x.r.special = true; x.r.why = ["이번 주 가장 화제인 대작이라 특집으로 다룸"].concat(x.r.why);
+      plan[x.wk.key].yt_talk = x.r; used[same(x.r.it.name)] = x.wk.key + "|yt_talk";
     });
     // 1) 라플위클리 세 자리를 모든 주에서 먼저 정한다(실제 편성도 유튜브 주제가 먼저 서고 앱이 따라간다)
     var LEAD = ["yt_talk", "yt_hot", "yt_deep"];

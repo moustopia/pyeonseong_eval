@@ -458,8 +458,8 @@
   function groupRatings(i) {
     var w = DATA[i];
     return {
-      internal: avg(rolesOf("internal").map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; })),
-      coach: avg(rolesOf("coach").map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; })),
+      internal: avg(rolesOf("internal").filter(ER.canSee).map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; })),
+      coach: avg(rolesOf("coach").filter(ER.canSee).map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; })),
       ai: aiRating(w)
     };
   }
@@ -470,11 +470,9 @@
   }
   function totalCellHTML(i) {
     var tot = totalOf(i), g = groupRatings(i);
-    // 코치 로그인(다른 점수 숨김)일 때는 구성 내역도 숨긴다
-    if (ER.hidesOthers()) return tot == null ? "–" : fmt2(tot);
     var parts = [];   // 사람 점수가 있을 때만 구성을 풀어 쓴다
     if (g.internal != null) parts.push("내부 " + fmt2(g.internal));
-    if (g.coach != null) parts.push("코치 " + fmt2(g.coach));
+    if (g.coach != null) parts.push((ER.hidesOthers() ? "내 점수 " : "코치 ") + fmt2(g.coach));
     if (parts.length && g.ai != null) parts.push("AI " + fmt2(g.ai));
     return (tot == null ? "–" : fmt2(tot)) + '<span class="tot-sub">' + (parts.length ? parts.map(function (t) { return "<span>" + t + "</span>"; }).join("") : "AI만") + "</span>";
   }
@@ -846,7 +844,7 @@
       var leadVals = COLS.map(function (c) { return w[c.f]; });
       var omLabel = HAS_OPENDATE ? openInfo(w[OPENDATEFIELD]).label : null;
       var detailVals = DETAIL.map(function (d) { return w[d.f]; });
-      var rows = allRoles().filter(function (r) { return hasInput(i, r); }).map(function (r) {
+      var rows = allRoles().filter(function (r) { return ER.canSee(r) && hasInput(i, r); }).map(function (r) {
         return { who: roleName(r), grp: groupLabel(roleGroup(r)), sc: scoresOf(i, r), rate: personRating(scoresOf(i, r)), rsn: reasonsOf(i, r) };
       });
       rows.push({ who: "AI", grp: "AI", sc: { 화제성: w.화제성, 독창성: w.독창성, 근접성: w.근접성, 영향성: w.영향성 }, rate: aiRating(w), rsn: null });
@@ -1110,7 +1108,7 @@
   function wireLoginUI() {
     ER.mountUI({
       SB: SB,
-      statusNote: function () { return ER.hidesOthers() ? "다른 평가자 점수는 숨김" : ""; },
+      statusNote: function () { return ER.hidesOthers() ? "총점은 AI와 내 점수로만 계산합니다" : ""; },
       onChange: function (role) {
         if (!role && viewOf(view).mine) view = "all";
         var then = afterLogin; afterLogin = null;

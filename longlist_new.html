@@ -6,9 +6,9 @@
 <title>롱리스트 — 편성회의 Agent</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zd" />
-<link rel="stylesheet" href="assets/longlist_new.css?v=20261216zd" />
-<link rel="stylesheet" href="assets/ux.css?v=20261216zd" />
+<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zg" />
+<link rel="stylesheet" href="assets/longlist_new.css?v=20261216zg" />
+<link rel="stylesheet" href="assets/ux.css?v=20261216zg" />
 </head>
 <body>
 <header class="topbar">
@@ -96,7 +96,7 @@
     <span class="pb-status" id="pbStatus"></span>
     <div class="pb-actions">
       <button class="btn ghost" id="selClearBtn" type="button">선택 해제</button>
-      <button class="btn" id="promoteBtn" type="button" disabled>숏리스트로 올리기</button>
+      <button class="btn" id="promoteBtn" type="button" disabled>점수 매기고 올리기</button>
     </div>
   </div>
 
@@ -134,6 +134,20 @@
   <div class="empty" id="empty" style="display:none">조건에 맞는 작품이 없습니다.</div>
 </main>
 
+<!-- 점수 매기고 올리기 -->
+<dialog class="score-dlg" id="scoreDlg" aria-labelledby="sdTitle">
+  <form id="sdForm" novalidate>
+    <h2 id="sdTitle">점수를 매기고 올리기</h2>
+    <p class="sd-lead">네 항목에 0점부터 10점까지 넣어 주세요. 모두 채우면 숏리스트로 올라갑니다.</p>
+    <div class="sd-list" id="sdList"></div>
+    <div class="sd-foot">
+      <p class="sd-msg" id="sdMsg" role="status"></p>
+      <button class="btn ghost" id="sdCancel" type="button">취소</button>
+      <button class="btn" id="sdGo" type="submit">숏리스트로 올리기</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- 접근 암호 게이트 -->
 <div class="gate-back" id="gateBack">
   <div class="gate-box" role="dialog" aria-modal="true">
@@ -156,9 +170,9 @@
 <script src="longlist_data.js?v=20261216f"></script>
 <script src="longlist_new_data.js?v=20261216f"></script>
 <script src="assets/common.js?v=20260713a"></script>
-<script src="assets/categories.js?v=20261216zd"></script>
-<script src="assets/evaluators.js?v=20261216zd"></script>
-<script src="assets/scores.js?v=20261216zd"></script>
-<script src="assets/longlist_new.js?v=20261216zd"></script>
+<script src="assets/categories.js?v=20261216zg"></script>
+<script src="assets/evaluators.js?v=20261216zg"></script>
+<script src="assets/scores.js?v=20261216zg"></script>
+<script src="assets/longlist_new.js?v=20261216zg"></script>
 </body>
 </html>

@@ -131,7 +131,7 @@
     { key: "new", label: "이번에 새로 들어온 것", test: function (w) { return w._diff === "new"; } },
     { key: "none", label: "아직 평가 전", test: function (w) { return w._score == null; } },
     { key: "web", label: "웹 검색으로 찾은 것", test: function (w) { return sourceOf(w) === "웹 검색"; } },
-    { key: "up", label: "숏리스트에 올린 것", test: function (w) { return promotedSet.has((w.제목 || "").trim()); } }
+    { key: "up", label: "숏리스트에 올린 것", test: function (w) { return promotedSet.has(SC.nameOf(w)); } }
   ];
   function viewTest() { return VIEWS.filter(function (v) { return v.key === state.view; })[0].test; }
   function renderViews() {
@@ -330,7 +330,7 @@
       var isOpen = !!state.open[id];
       var isFresh = w._diff === "new";            // 직전 배포에 없던 신규 항목(배포 원칙 2)
       var gcls = "gp";
-      var pid = (w.제목 || "").trim();
+      var pid = SC.nameOf(w);
       var isProm = promotedSet.has(pid);
       var isSel = selSet.has(id);
       var selCell = w._past ? '<td class="c-sel"></td>' : isProm
@@ -392,7 +392,7 @@
   function syncSelAll(slice) {
     var box = document.getElementById("selAll");
     if (!box) return;
-    var selectable = slice.filter(function (w) { return !w._past && !promotedSet.has((w.제목 || "").trim()); });
+    var selectable = slice.filter(function (w) { return !w._past && !promotedSet.has(SC.nameOf(w)); });
     var chosen = selectable.filter(function (w) { return selSet.has(w.번호); });
     box.checked = selectable.length > 0 && chosen.length === selectable.length;
     box.indeterminate = chosen.length > 0 && chosen.length < selectable.length;
@@ -456,7 +456,7 @@
     document.getElementById("promoteBar").hidden = !!state.period && state.period < window.EvalPast.now;   // 지난 작품은 올리지 않는다
     if (cnt) cnt.textContent = n ? (n.toLocaleString("ko") + "개 선택") : "올릴 작품을 골라 주세요";
     document.getElementById("promoteBar").classList.toggle("on", n > 0);
-    if (btn) btn.disabled = n === 0 || !sbEnabled;
+    if (btn) btn.disabled = n === 0 || !(sbEnabled || PRACTICE);
   }
   // 이미 올라간 작품 목록을 Supabase 에서 가져와 표시(중복 등록 방지)
   function fetchPromoted() {
@@ -474,43 +474,105 @@
     var cur = ER && ER.current();
     return cur ? ER.name(cur) + " (" + ER.groupLabel(ER.group(cur)) + " · " + ER.label(cur) + ")" : "";
   }
+  /* 점수를 매기고 올리기: 고른 작품마다 네 항목을 모두 채워야 올라간다 (2026-12-16 사용자 결정) */
+  var PRACTICE = !CFG.SUPABASE_URL;     // 연습용 화면: 저장소에 보내지 않고 이 브라우저에서만 흉내 낸다
+  var draft = {};                       // 창을 닫아도 남겨 두는 입력값 { 번호: {축: 값} }
+  var dlg = document.getElementById("scoreDlg"), dlgMsg = document.getElementById("sdMsg"), dlgGo = document.getElementById("sdGo");
+  // 고른 작품. 같은 작품이 두 줄로 들어와 있으면 한 번만 매긴다
+  function picked() {
+    var seen = {};
+    return Array.from(selSet).map(function (id) { return WORK_BY_ID[id]; }).filter(function (w) {
+      if (!w) return false;
+      var n = SC.nameOf(w); if (seen[n]) return false; seen[n] = 1; return true;
+    });
+  }
   function doPromote() {
-    if (!sbEnabled) { setPbStatus(window.EvalOffline, "err"); return; }
-    var ids = Array.from(selSet);
-    if (!ids.length) return;
-    if (ER && !ER.current()) { setPbStatus("누가 올렸는지 남기기 위해 먼저 로그인하세요", "err"); ER.openLogin(); return; }
-    var rows = ids.map(function (id) {
-      var w = WORK_BY_ID[id];
-      if (!w) return null;
-      var m = toEvalWork(w);
-      if (!m.content_name) return null;
-      return { content_name: m.content_name, category: m.category, work: m.work, promoted_by: promoterLabel() };
-    }).filter(Boolean);
-    if (!rows.length) { setPbStatus("올릴 항목이 없습니다", "err"); return; }
-
-    var btn = document.getElementById("promoteBtn");
-    if (btn) btn.disabled = true;
-    setPbStatus("올리는 중…");
-    SB.from("shortlist").upsert(rows, { onConflict: "content_name" }).then(function (res) {
-      if (res.error) throw res.error;
+    if (!sbEnabled && !PRACTICE) { setPbStatus(window.EvalOffline, "err"); return; }
+    if (!selSet.size) return;
+    if (!ER.current()) { wantScore = true; ER.openLogin(); return; }
+    openScore();
+  }
+  var wantScore = false;                // 로그인하면 이어서 점수 창을 연다
+  function openScore() {
+    var list = picked();
+    document.getElementById("sdList").innerHTML = list.map(function (w) {
+      var d = draft[w.번호] = draft[w.번호] || SC.mine(w);
+      return '<fieldset class="sd-item" data-id="' + w.번호 + '"><legend>' + esc(w.제목) + '</legend><p class="sd-meta">' + esc(w._cat) + " " + esc(dayText(w)) + "</p>" +
+        '<div class="sd-axes">' + SC.AXES.map(function (a) {
+          return "<label><span>" + a + '</span><input class="score-in" type="number" min="0" max="10" step="0.5" inputmode="decimal" autocomplete="off" data-a="' + a + '" value="' + esc(d[a] == null ? "" : d[a]) + '" /></label>';
+        }).join("") + '<span class="sd-avg"><span>내 평점</span><b></b></span></div></fieldset>';
+    }).join("");
+    dlgMsg.className = "sd-msg";
+    checkScore();
+    if (!dlg.open) dlg.showModal();
+    var first = [].filter.call(dlg.querySelectorAll(".score-in"), function (x) { return x.value === ""; })[0] || dlg.querySelector(".score-in");
+    if (first) first.focus();
+  }
+  // 작품마다 네 칸이 모두 0~10이면 완료. 하나라도 덜 채우면 올리기 버튼이 눌리지 않는다
+  function checkScore() {
+    var left = 0, bad = 0, items = dlg.querySelectorAll(".sd-item");
+    [].forEach.call(items, function (f) {
+      var sum = 0, ok = 0, d = draft[f.getAttribute("data-id")];
+      [].forEach.call(f.querySelectorAll(".score-in"), function (x) {
+        var v = SC.score(x.value), wrong = !x.validity.valid && x.validity.badInput || x.value !== "" && v == null;
+        x.classList.toggle("invalid", wrong); x.setAttribute("aria-invalid", wrong);
+        if (wrong) bad++;
+        d[x.getAttribute("data-a")] = wrong || v == null ? null : String(x.value);
+        if (v != null) { sum += v; ok++; }
+      });
+      f.classList.toggle("done", ok === 4);
+      f.querySelector(".sd-avg b").textContent = ok === 4 ? (sum / 4).toFixed(2) : "–";
+      if (ok < 4) left++;
+    });
+    dlgGo.disabled = left > 0 || !items.length;
+    dlgGo.textContent = items.length > 1 ? items.length + "개 숏리스트로 올리기" : "숏리스트로 올리기";
+    dlgMsg.className = "sd-msg" + (bad ? " err" : "");
+    dlgMsg.textContent = bad ? "점수는 0부터 10 사이로 넣어 주세요." : left ? (items.length > 1 ? "네 항목을 다 채우지 않은 작품이 " + left + "개 남았습니다." : "네 항목을 모두 채우면 올릴 수 있습니다.") : "";
+  }
+  function submitScore() {
+    checkScore();
+    if (dlgGo.disabled) return;
+    var cur = ER.current(), now = new Date().toISOString();
+    if (!cur) return;
+    var evals = [], rows = [];
+    picked().forEach(function (w) {
+      var name = SC.nameOf(w), m = toEvalWork(w), sc = {};
+      SC.AXES.forEach(function (a) { sc[a] = draft[w.번호][a]; });
+      m.work.콘텐츠명 = name;
+      // reasons 는 보내지 않는다. 이미 써 둔 평가사유가 지워지지 않게 하기 위함
+      evals.push({ content_name: name, evaluator: cur, evaluator_type: ER.group(cur), evaluator_name: ER.name(cur), scores: sc, updated_at: now });
+      rows.push({ content_name: name, category: m.category, work: m.work, promoted_by: promoterLabel() });
+    });
+    dlgGo.disabled = true; dlgMsg.className = "sd-msg"; dlgMsg.textContent = "올리는 중…";
+    function need(res) { if (res.error) throw res.error; }
+    // 점수를 먼저 저장하고 나서 올린다. 점수 없이 올라가는 일이 없게 한다
+    var scored = false;
+    var saved = PRACTICE ? Promise.resolve() :
+      SB.from("evaluations").upsert(evals, { onConflict: "content_name,evaluator" }).then(need).then(function () {
+        scored = true;
+        return SB.from("shortlist").upsert(rows, { onConflict: "content_name" }).then(need);
+      });
+    saved.then(function () {
+      evals.forEach(function (e) { SC.setMine(e.content_name, e.scores); });
       rows.forEach(function (r) { promotedSet.add(r.content_name); promotedBy[r.content_name] = r.promoted_by; });
-      selSet.clear();
-      setPbStatus(rows.length.toLocaleString("ko") + "건을 숏리스트로 올렸습니다 ✓", "ok");
-      render();
+      picked().forEach(function (w) { delete draft[w.번호]; });
+      selSet.clear(); rescore(CURRENT); dlg.close(); render();
+      setPbStatus(rows.length.toLocaleString("ko") + "개를 점수와 함께 올렸습니다" + (PRACTICE ? " (연습용이라 실제로는 저장되지 않음)" : ""), "ok");
     }).catch(function (err) {
-      console.error("[shortlist] 저장 실패:", err);
-      setPbStatus("저장 실패 — " + (err.message || "네트워크/권한 확인"), "err");
-      if (btn) btn.disabled = false;
+      console.error("[숏리스트 올리기] 저장 실패:", err);
+      dlgGo.disabled = false; dlgMsg.className = "sd-msg err";
+      dlgMsg.textContent = scored ? "점수는 저장됐지만 숏리스트로 올리지 못했습니다. 다시 눌러 주세요." : "저장하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요. 입력한 점수는 그대로 있습니다.";
     });
   }
 
   // 숏리스트에서 내리기(해당 작품 행 삭제) — 점수 데이터(evaluations)는 별도 테이블이라 건드리지 않음
   function doDemote(id) {
-    if (!sbEnabled) { setPbStatus(window.EvalOffline, "err"); return; }
+    if (!sbEnabled && !PRACTICE) { setPbStatus(window.EvalOffline, "err"); return; }
     var w = WORK_BY_ID[id];
     if (!w) return;
-    var name = (w.제목 || "").trim();
+    var name = SC.nameOf(w);
     if (!name) return;
+    if (PRACTICE) { promotedSet.delete(name); render(); return; }
     if (!window.confirm('"' + name + '" 을(를) 숏리스트에서 내릴까요?\n(롱리스트에는 그대로 남고, 평가 페이지에서 제외됩니다)')) return;
     setPbStatus("내리는 중…");
     SB.from("shortlist").delete().eq("content_name", name).then(function (res) {
@@ -563,22 +625,26 @@
     if (selAll) selAll.addEventListener("change", function () {
       var slice = applyFilters().slice((state.page - 1) * PAGE_SIZE, (state.page - 1) * PAGE_SIZE + PAGE_SIZE);
       slice.forEach(function (w) {
-        if (w._past || promotedSet.has((w.제목 || "").trim())) return;
+        if (w._past || promotedSet.has(SC.nameOf(w))) return;
         if (selAll.checked) selSet.add(w.번호); else selSet.delete(w.번호);
       });
       render();
     });
     document.getElementById("selClearBtn").addEventListener("click", function () { selSet.clear(); setPbStatus(""); render(); });
     document.getElementById("promoteBtn").addEventListener("click", doPromote);
+    document.getElementById("authBtn").addEventListener("click", function () { wantScore = false; }, true);
+    dlg.addEventListener("input", checkScore);
+    document.getElementById("sdForm").addEventListener("submit", function (e) { e.preventDefault(); submitScore(); });
+    document.getElementById("sdCancel").addEventListener("click", function () { dlg.close(); });
 
     // 평가자 로그인 바 (index.html 과 같은 등록·세션을 쓴다)
-    if (ER) ER.mountUI({ SB: SB, guestNote: "보기만 하는 중입니다. 작품을 올릴 때 로그인하면 됩니다.", statusNote: function () { return "작품을 올리면 이 이름으로 기록됩니다"; }, onChange: function () { updatePromoteBar(); } });
+    if (ER) ER.mountUI({ SB: SB, guestNote: "보기만 하는 중입니다. 작품을 올릴 때 로그인하고 점수를 넣으면 됩니다.", statusNote: function () { return "올린 작품과 점수가 이 이름으로 기록됩니다"; }, onChange: function () { rescore(CURRENT); if (window.PAST_LONGLIST) rescore(window.PAST_LONGLIST); draft = {}; render(); if (wantScore && ER.current() && selSet.size) { wantScore = false; openScore(); } } });
     // 이미 올라간 항목을 불러와 표시(없으면 무시) — Supabase 비활성 시 안내
     if (sbEnabled) {
       fetchPromoted().then(render);
       SC.fetchAll(SB).then(function () { rescore(CURRENT); if (window.PAST_LONGLIST) rescore(window.PAST_LONGLIST); render(); });
     }
-    else { setPbStatus(CFG.SUPABASE_URL ? window.EvalOffline : "연습용 화면이라 올리기는 꺼져 있습니다"); }
+    else { setPbStatus(CFG.SUPABASE_URL ? window.EvalOffline : "연습용 화면이라 실제로는 저장되지 않습니다"); }
     updatePromoteBar();
   }
 

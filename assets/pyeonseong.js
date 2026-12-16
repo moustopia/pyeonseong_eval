@@ -84,8 +84,8 @@
   // 총점 = 내부 평균 · 코치 평균 · AI 의 평균 (숏리스트 페이지와 같은 식)
   function ratingsOf(name, w) {
     var sc = (SAVED[name] && SAVED[name].scores) || {};
-    var internal = avg(rolesOf("internal").map(function (r) { return personRating(sc[r]); }));
-    var coach = avg(rolesOf("coach").map(function (r) { return personRating(sc[r]); }));
+    var internal = avg(rolesOf("internal").filter(ER.canSee).map(function (r) { return personRating(sc[r]); }));
+    var coach = avg(rolesOf("coach").filter(ER.canSee).map(function (r) { return personRating(sc[r]); }));
     var ai = aiRating(w);
     return { internal: internal, coach: coach, ai: ai, total: avg([internal, coach, ai]) };
   }
@@ -284,11 +284,11 @@
           '<span class="c-score">' + fmt2(r.total) + "</span>" +
           '<div class="eval-reasons" hidden>' +
             '<div class="score-break">AI ' + fmt2(r.ai) +
-              (rolesOf("internal").length ? " · 내부 " + fmt2(r.internal) : "") +
+              (rolesOf("internal").length && !ER.hidesOthers() ? " · 내부 " + fmt2(r.internal) : "") +
               (rolesOf("coach").length ? " · 코치 " + fmt2(r.coach) : "") + "</div>" +
             '<div class="rz-grid">' +
               '<div class="rz-col"><div class="rz-h ai">AI 평가사유</div>' + aiReasonLines(w.평가사유) + "</div>" +
-              ER.ids().filter(function (id) { return (sc.scores || {})[id] || (sc.reasons || {})[id]; }).map(function (id) {
+              ER.ids().filter(function (id) { return ER.canSee(id) && ((sc.scores || {})[id] || (sc.reasons || {})[id]); }).map(function (id) {
                 var rs = (sc.reasons || {})[id], ss = (sc.scores || {})[id];
                 return '<div class="rz-col"><div class="rz-h">' + esc(roleName(id)) + (ER.isCoach(id) ? " (코치)" : "") + ' 평가사유</div>' + personReasonLines(rs, ss) + "</div>";
               }).join("") +

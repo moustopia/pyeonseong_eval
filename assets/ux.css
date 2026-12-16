@@ -378,3 +378,28 @@ table.long.no-sel thead th.c-no { border-top-left-radius: var(--r); }
   table.long.no-sel tbody tr.row td.c-title { grid-column: 1 / 4; }
   table.long.no-sel tbody tr.row td.c-score { grid-column: 4; }
 }
+
+/* ---------- 점수 매기고 올리기 창 ---------- */
+.score-dlg { width: min(620px, calc(100vw - 32px)); max-height: min(760px, calc(100dvh - 32px)); padding: 0; border: 0; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 24px 64px rgba(0, 0, 0, .28); overflow: hidden; }
+.score-dlg::backdrop { background: rgba(0, 0, 0, .5); }
+.score-dlg form { display: flex; flex-direction: column; max-height: inherit; }
+.score-dlg h2 { margin: 26px 28px 6px; font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
+.sd-lead { margin: 0 28px 16px; font-size: 14px; line-height: 1.6; color: var(--ink-soft); }
+.sd-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 28px; border-top: 1px solid var(--line); }
+.sd-item { min-width: 0; margin: 0; padding: 18px 0; border: 0; border-bottom: 1px solid var(--line-soft); }
+.sd-item:last-child { border-bottom: 0; }
+.sd-item legend { float: left; width: 100%; padding: 0; font-size: 16px; font-weight: 700; letter-spacing: -.02em; line-height: 1.4; overflow-wrap: anywhere; }
+.sd-meta { clear: both; margin: 0; padding: 2px 0 12px; font-size: 13px; color: var(--muted); }
+.sd-axes { display: grid; grid-template-columns: repeat(4, 1fr) 1fr; gap: 10px; align-items: end; }
+.sd-axes label > span, .sd-avg > span { display: block; margin-bottom: 6px; font-size: 13px; color: var(--ink-soft); }
+.sd-axes .score-in { width: 100%; height: 44px; }
+.sd-avg { text-align: right; }
+.sd-avg b { display: block; line-height: 44px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.sd-item.done .sd-avg b { color: var(--blue); }
+.sd-foot { display: flex; align-items: center; gap: 8px; padding: 16px 28px 20px; border-top: 1px solid var(--line); }
+.sd-msg { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.sd-msg.err { color: var(--red); }
+@media (max-width: 520px) {
+  .score-dlg h2 { margin: 22px 18px 6px; } .sd-lead { margin: 0 18px 14px; } .sd-list { padding: 0 18px; }
+  .sd-axes { gap: 8px; } .sd-foot { flex-wrap: wrap; padding: 12px 18px 16px; } .sd-msg { flex-basis: 100%; } .sd-msg:empty { display: none; } .sd-foot .btn { flex: 1; min-height: 46px; }
+}

@@ -15,6 +15,7 @@
  *    nextId(group) → 비어 있는 다음 id    current() → 로그인한 역할 id|null     isCoach(id)
  *    load(SB) → Promise  서버 evaluators 읽기     login(id,name,pw,SB) → Promise<에러문구|null>     logout()
  *    hidesOthers() → 코치 로그인이고 다른 점수를 숨겨야 하면 true
+ *    canSee(id) → 이 평가자의 점수를 보여 주거나 계산에 넣어도 되면 true (코치는 본인 것만)
  *    mountUI({ onChange }) → 로그인 창·로그인 바 연결 (페이지에 #authbar 가 있을 때)
  *    openLogin() / closeLogin() / updateAuthBar()
  * ========================================================================== */
@@ -65,6 +66,8 @@
   function current() { return currentRole; }
   function isCoach(id) { return group(id) === "coach"; }
   function hidesOthers() { return !!currentRole && isCoach(currentRole) && CFG.COACH_SEES_OTHERS !== true; }
+  // 지금 로그인한 사람이 이 평가자의 점수를 봐도 되는지. 총점·순위·엑셀·월 편성이 모두 이 기준을 쓴다
+  function canSee(id) { return !hidesOthers() || id === currentRole; }
   function name(id) {
     var u = getUsers()[id];
     return (u && u.name) || (serverRec[id] && serverRec[id].name) || label(id);
@@ -261,7 +264,7 @@
 
   window.EvalRoles = {
     hash: hash, group: group, groupLabel: groupLabel, label: label, name: name, ids: ids, ensure: ensure, nextId: nextId,
-    validId: validId, current: current, isCoach: isCoach, hidesOthers: hidesOthers, registeredByOther: registeredByOther,
+    validId: validId, current: current, isCoach: isCoach, hidesOthers: hidesOthers, canSee: canSee, registeredByOther: registeredByOther,
     load: load, login: login, logout: logout, mountUI: mountUI, openLogin: openLogin, closeLogin: closeLogin, updateAuthBar: updateAuthBar
   };
 })();

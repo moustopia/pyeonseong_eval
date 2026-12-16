@@ -36,24 +36,28 @@
     var mine = (rows || []).filter(function (r) { return r.content_name === w.name && ER.validId(r.evaluator); });
     return ER.blend(mine.map(function (r) { return SC.full(r.scores); }), w.ai).total;
   }
-  function renderCats() {
-    var all = 0;
-    $("cats").innerHTML = HD.cats.map(function (c) {
+  // 롱리스트에서 올린 작품 가운데 자료에 없는 것(숏리스트 화면의 개수와 맞춘다)
+  function extra(only) {
+    return HD.cats.filter(function (c) { return !only || c === only; }).reduce(function (sum, c) {
       var known = new Set(c.all.map(norm));
-      var total = c.total + raised.filter(function (r) { return r.category === c.name && !known.has(norm(r.content_name)); }).length;
+      return sum + raised.filter(function (r) { return r.category === c.name && !known.has(norm(r.content_name)); }).length;
+    }, 0);
+  }
+  function renderCats() {
+    $("cats").innerHTML = HD.cats.map(function (c) {
+      var total = c.total + extra(c);
       var top = c.works.map(function (w) { return { w: w, t: totalOf(w) }; })
         .sort(function (a, b) { return (b.t == null ? -1 : b.t) - (a.t == null ? -1 : a.t); }).slice(0, TOP);
-      all += c.works.length;
-      return '<article class="hm-cat"><h3><a href="' + link("shortlist.html", c.name, c.works.length ? "new" : "") + '">' + esc(c.name) +
+      return '<article class="hm-cell hm-cat"><h3><a href="' + link("shortlist.html", c.name, c.works.length ? "new" : "") + '">' + esc(c.name) +
         ' <span class="hm-new' + (c.works.length ? "" : " zero") + '">' + (c.works.length ? "신규 " + n(c.works.length) : "신규 없음") + "</span></a>" +
         '<span class="hm-all">전체 ' + n(total) + "</span></h3>" +
         (top.length ? "<ol>" + top.map(function (x) {
-          return '<li><a href="' + link("shortlist.html", c.name, x.w.name) + '"><span class="hm-t">' + esc(x.w.name) + '</span><span class="hm-s">' +
+          return '<li><a href="' + link("shortlist.html", c.name, x.w.name) + '"><span class="hm-t" title="' + esc(x.w.name) + '">' + esc(x.w.name) + '</span><span class="hm-s">' +
             (x.t == null ? "–" : x.t.toFixed(2)) + '</span><span class="hm-d">' + esc(openDay(x.w.date)) + "</span></a></li>";
         }).join("") + "</ol>" : '<p class="hm-none">이번 발행에는 새 작품이 없습니다.</p>') +
         (c.longNew ? '<a class="hm-long" href="' + link("longlist_new.html", c.name, "new") + '">롱리스트 신규 ' + n(c.longNew) + "편 보기</a>" : "") + "</article>";
     }).join("");
-    $("newNote").textContent = HD.base ? "숏리스트에 " + n(all) + "편이 새로 들어왔습니다. 카테고리마다 총점이 높은 " + TOP + "편을 보여 줍니다." : "비교할 지난 발행이 없습니다.";
+$("newNote").textContent = HD.base ? "총점이 높은 순으로 " + TOP + "편씩 보여 줍니다." : "비교할 지난 발행이 없습니다.";
   }
   function renderSources() {
     var sum = HD.sources.reduce(function (a, s) { return a + s[1]; }, 0);
@@ -62,18 +66,19 @@
 
   /* ---------- 평가 활동 ---------- */
   function since(t) { return t && new Date(t) >= day(HD.issued); }
-  function names(list) {
-    return list.length ? '<p class="hm-names">' + list.slice(0, TOP).map(esc).join("<br>") + (list.length > TOP ? "<br>외 " + n(list.length - TOP) + "편" : "") + "</p>" : "";
+  function cell(title, href, num, unit, body) {
+    return '<div class="hm-cell"><h2><a href="' + href + '">' + title + '</a></h2><p class="hm-num">' + (num == null ? "–" : n(num) + "<span>" + unit + "</span>") + "</p>" + (body || "") + "</div>";
   }
-  function renderActivity() {
-    var box = $("activity");
-    $("actNote").textContent = md(day(HD.issued)) + "부터 지금까지";
-    if (!SB || failed) {
-      $("actNote").textContent = "";
-      box.innerHTML = '<p class="hm-wait">' + (CFG.SUPABASE_URL ? "평가 기록을 불러오지 못했습니다. 새로고침해 주세요." : "연습용 화면이라 평가 기록이 나오지 않습니다. 공개 사이트에서는 여기에 평가한 사람과 작품 수가 나옵니다.") + "</p>";
+  function lines(list) { return list.length ? '<ul class="hm-lines">' + list.join("") + "</ul>" : ""; }
+  function renderSummary() {
+    var fresh = HD.cats.reduce(function (a, c) { return a + c.works.length; }, 0), total = HD.cats.reduce(function (a, c) { return a + c.total; }, 0);
+    var first = cell("숏리스트 새 작품", "shortlist.html#" + encodeURIComponent("전체") + "/new", fresh, "편", '<p class="hm-sub">전체 ' + n(total + (rows ? extra() : 0)) + "편 가운데</p>");
+    var note = $("sumNote"); note.hidden = !!SB && !failed;
+    note.textContent = CFG.SUPABASE_URL ? "평가 기록을 불러오지 못했습니다. 새로고침해 주세요." : "연습용 화면이라 평가 기록은 나오지 않습니다. 공개 사이트에서는 숫자와 이름이 나옵니다.";
+    if (!rows) {
+      $("summary").innerHTML = first + cell("평가한 사람", "shortlist.html", null) + cell("숏리스트로 올린 작품", "shortlist.html", null) + cell("실무자 건의", "geonui.html", null);
       return;
     }
-    if (!rows) return;
     var by = {}, works = {};
     rows.forEach(function (r) {
       if (!ER.validId(r.evaluator) || !since(r.updated_at) || SC.full(r.scores) == null) return;   // 네 항목을 모두 채운 것만 평가로 센다
@@ -83,17 +88,19 @@
     });
     var people = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return new Date(b.last) - new Date(a.last); });
     var seen = people.filter(function (p) { return ER.canSee(p.id); }), hidden = people.length - seen.length;
-    var up = raised.filter(function (r) { return since(r.created_at); }), ask = asks.filter(function (r) { return since(r.created_at); });
-    box.innerHTML = '<div class="hm-who"><h3>평가한 사람 <b>' + n(people.length) + "명</b></h3>" +
-      (people.length ? "<p>작품 " + n(Object.keys(works).length) + "편에 점수를 넣었습니다.</p>" : '<p>아직 없습니다. <a href="shortlist.html">숏리스트에서 평가 시작하기</a></p>') +
-      (seen.length ? "<ul>" + seen.map(function (p) {
-        return "<li><b>" + esc(ER.name(p.id)) + "</b><span>" + esc(ER.label(p.id)) + "</span><span>" + n(p.n) + "편</span><span>" + when(p.last) + "</span></li>";
-      }).join("") + "</ul>" : "") +
-      (hidden ? '<p class="hm-hint">' + (ER.current() ? "다른 평가자 이름은 내부 평가자에게만 보입니다." : "이름은 내부 평가자로 로그인하면 보입니다.") + "</p>" : "") + "</div>" +
-      '<div><h3><a href="shortlist.html">숏리스트로 올린 작품 <b>' + n(up.length) + "편</b></a></h3>" + names(up.map(function (r) { return r.content_name; })) + "</div>" +
-      '<div><h3><a href="geonui.html">실무자 건의 <b>' + n(ask.length) + "건</b></a></h3></div>";
+    var up = raised.filter(function (r) { return since(r.created_at); }).sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+    var ask = asks.filter(function (r) { return since(r.created_at); });
+    $("summary").innerHTML = first +
+      cell("평가한 사람", "shortlist.html", people.length, "명",
+        '<p class="hm-sub">' + (people.length ? "작품 " + n(Object.keys(works).length) + "편에 점수를 넣음" : "아직 없음") + "</p>" +
+        lines(seen.map(function (p) { return "<li><b>" + esc(ER.name(p.id)) + (ER.isCoach(p.id) ? " 코치" : "") + " " + n(p.n) + "편</b><span>" + when(p.last) + "</span></li>"; })) +
+        (hidden && !ER.current() ? '<p class="hm-sub">이름은 내부 평가자 로그인 후 표시</p>' : "")) +
+      cell("숏리스트로 올린 작품", "shortlist.html", up.length, "편",
+        up.length ? lines(up.slice(0, TOP).map(function (r) { return '<li><a href="' + link("shortlist.html", r.category, r.content_name) + '">' + esc(r.content_name) + "</a></li>"; })) +
+          (up.length > TOP ? '<p class="hm-sub">외 ' + n(up.length - TOP) + "편</p>" : "") : '<p class="hm-sub">아직 없음</p>') +
+      cell("실무자 건의", "geonui.html", ask.length, "건", '<p class="hm-sub">' + (ask.length ? "건의 화면에서 확인" : "아직 없음") + "</p>");
   }
-  function render() { renderCats(); renderActivity(); }
+  function render() { renderCats(); renderSummary(); }
 
   function need(res) { if (res.error) throw res.error; return res.data || []; }
   function load() {
@@ -106,11 +113,11 @@
     ]).then(function (r) {
       r[0].forEach(function (x) { ER.ensure(x.evaluator, x.evaluator_name); });
       rows = r[0]; raised = r[1]; asks = r[2]; ER.updateAuthBar(); render();
-    }).catch(function (e) { console.warn("[홈] 평가 기록 불러오기 실패:", e); failed = true; renderActivity(); });
+    }).catch(function (e) { console.warn("[홈] 평가 기록 불러오기 실패:", e); failed = true; renderSummary(); });
   }
 
   function boot() {
-    if (!HD) { $("cats").innerHTML = '<p class="hm-wait">발행 자료를 불러오지 못했습니다. 새로고침해 주세요.</p>'; $("activity").textContent = ""; return; }
+    if (!HD) { $("cats").innerHTML = '<p class="hm-wait">발행 자료를 불러오지 못했습니다. 새로고침해 주세요.</p>'; return; }
     renderHead(); renderSources(); render();
     $("genFoot").textContent = "데이터 기준: " + HD.built + (HD.base ? " · 신규 비교 기준: " + HD.base + " 공개본" : "");
     ER.mountUI({ SB: SB, guestNote: "보기만 하는 중입니다.", onChange: render });

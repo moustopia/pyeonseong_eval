@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
 <link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zm" />
 <link rel="stylesheet" href="assets/ux.css?v=20261216zm" />
-<link rel="stylesheet" href="assets/home.css?v=20261216zm" />
+<link rel="stylesheet" href="assets/home.css?v=20261216zp" />
 </head>
 <body>
 <header class="topbar">
@@ -25,32 +25,30 @@
 </header>
 
 <main class="wrap">
-  <div class="section-head">
-    <h1 id="issue">이번 발행</h1>
-    <div class="meta" id="meta"></div>
+  <div class="hm-top">
+    <div class="section-head">
+      <h1 id="issue">이번 발행</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="authbar" id="authbar">
+      <span class="auth-dot" id="authDot"></span>
+      <span id="authStatus"></span>
+      <button class="btn" id="authBtn" type="button">로그인</button>
+    </div>
   </div>
 
-  <div class="authbar" id="authbar">
-    <span class="auth-dot" id="authDot"></span>
-    <span id="authStatus"></span>
-    <button class="btn" id="authBtn" type="button">로그인</button>
-  </div>
+  <section aria-label="이번 발행 요약">
+    <div class="hm-grid hm-sum" id="summary" aria-live="polite"></div>
+    <p class="hm-note" id="sumNote" hidden></p>
+  </section>
 
   <section aria-labelledby="h-new">
     <div class="hm-head">
-      <h2 id="h-new">새로 들어온 작품</h2>
+      <h2 id="h-new">카테고리별 새 작품</h2>
       <p id="newNote"></p>
     </div>
-    <div class="hm-cats" id="cats"></div>
-    <p class="hm-src" id="sources"></p>
-  </section>
-
-  <section aria-labelledby="h-act">
-    <div class="hm-head">
-      <h2 id="h-act">평가 활동</h2>
-      <p id="actNote"></p>
-    </div>
-    <div class="hm-act" id="activity" aria-live="polite"><p class="hm-wait">불러오는 중…</p></div>
+    <div class="hm-grid" id="cats"></div>
+    <p class="hm-note" id="sources"></p>
   </section>
 </main>
 
@@ -77,11 +75,11 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=20261216d"></script>
-<script src="home_data.js?v=20261216h"></script>
+<script src="home_data.js?v=20261216i"></script>
 <script src="assets/common.js?v=20260713a"></script>
 <script src="assets/categories.js?v=20261216zm"></script>
 <script src="assets/evaluators.js?v=20261216zm"></script>
 <script src="assets/scores.js?v=20261216zm"></script>
-<script src="assets/home.js?v=20261216zm"></script>
+<script src="assets/home.js?v=20261216zp"></script>
 </body>
 </html>

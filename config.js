@@ -5,7 +5,7 @@
  *  · 값이 비어 있으면 평가 입력은 브라우저에만 저장(개인 테스트용).
  * ========================================================================== */
 window.LLE_CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_URL: "https://ygwqeofkpcndnqixbmen.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable__4lxMgqnXqtGxReEcLPaow_Avtyt4i-",
   SITE_PASSWORD: ""
 };

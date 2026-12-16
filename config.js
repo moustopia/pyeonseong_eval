@@ -7,5 +7,14 @@
 window.LLE_CONFIG = {
   SUPABASE_URL: "https://ygwqeofkpcndnqixbmen.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable__4lxMgqnXqtGxReEcLPaow_Avtyt4i-",
-  SITE_PASSWORD: ""
+  SITE_PASSWORD: "",
+
+  /* 평가자 (2026-12-16 코치 평가 추가, assets/evaluators.js)
+   *  · 인원 제한 없음. 로그인 창의 "+ 새 자리"로 누구나 다음 번호의 자리를 만든다(내부 p1, p2… / 코치 c1, c2…).
+   *  · 아래 숫자는 처음부터 보여 줄 빈 자리 개수일 뿐이다(늘리지 않아도 됨).
+   *  · 등록(이름·비밀번호)은 Supabase evaluators 테이블에 저장돼 어느 기기에서나 같은 자리로 로그인한다. */
+  INTERNAL_SLOTS: 2,
+  COACH_SLOTS: 1,
+  /* 코치로 로그인하면 다른 평가자(내부·다른 코치) 점수를 숨긴다(편향 방지). true 면 전부 보임. */
+  COACH_SEES_OTHERS: false
 };

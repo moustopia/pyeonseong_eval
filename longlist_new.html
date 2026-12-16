@@ -7,8 +7,8 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_eval.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_new.css?v=20261207a" />
+<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216d" />
+<link rel="stylesheet" href="assets/longlist_new.css?v=20261216d" />
 </head>
 <body>
 <header class="topbar">
@@ -74,6 +74,13 @@
     </div>
   </div>
 
+  <!-- 평가자 로그인 바 (숏리스트로 올릴 때 누가 올렸는지 기록) -->
+  <div class="authbar" id="authbar">
+    <span class="auth-dot" id="authDot"></span>
+    <span id="authStatus">로그인되지 않음 · 읽기 전용</span>
+    <button class="btn ghost" id="authBtn" type="button" style="margin-left:auto">평가자 로그인</button>
+  </div>
+
   <!-- 평가 숏리스트 올리기 바 (다중 선택 후 일괄 등록) -->
   <div class="promote-bar" id="promoteBar">
     <span class="pb-count" id="pbCount">선택된 작품 없음</span>
@@ -137,9 +144,10 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20260713a"></script>
+<script src="config.js?v=20261216d"></script>
 <script src="longlist_new_data.js?v=20261216f"></script>
 <script src="assets/common.js?v=20260713a"></script>
-<script src="assets/longlist_new.js?v=20260713a"></script>
+<script src="assets/evaluators.js?v=20261216d"></script>
+<script src="assets/longlist_new.js?v=20261216d"></script>
 </body>
 </html>

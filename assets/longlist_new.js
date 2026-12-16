@@ -24,6 +24,8 @@
   // 평가 숏리스트 올리기 상태
   var selSet = new Set();          // 선택된 작품(번호)
   var promotedSet = new Set();     // 이미 Supabase shortlist 에 올라간 작품(제목)
+  var promotedBy = {};             // 제목 → 올린 사람 표시명
+  var ER = window.EvalRoles;
   var WORK_BY_ID = {};             // 번호 → work
   WORKS.forEach(function (w) { WORK_BY_ID[w.번호] = w; });
 
@@ -250,7 +252,8 @@
       var isProm = promotedSet.has(pid);
       var isSel = selSet.has(id);
       var selCell = isProm
-        ? '<td class="c-sel"><button type="button" class="prom-chip" data-id="' + id + '" title="클릭하면 평가 숏리스트에서 내립니다">올림 ✕</button></td>'
+        ? '<td class="c-sel"><button type="button" class="prom-chip" data-id="' + id + '" title="' + esc((promotedBy[pid] ? promotedBy[pid] + " 올림 · " : "") + "클릭하면 평가 숏리스트에서 내립니다") + '">올림 ✕</button>' +
+            (promotedBy[pid] ? '<span class="prom-by">' + esc(promotedBy[pid]) + "</span>" : "") + "</td>"
         : '<td class="c-sel"><input type="checkbox" class="row-sel" data-id="' + id + '"' + (isSel ? " checked" : "") + " /></td>";
       html += '<tr class="row' + (isOpen ? " open" : "") + (isProm ? " promoted" : "") + '" data-id="' + id + '">' +
         selCell +
@@ -368,23 +371,30 @@
   // 이미 올라간 작품 목록을 Supabase 에서 가져와 표시(중복 등록 방지)
   function fetchPromoted() {
     if (!sbEnabled) return Promise.resolve();
-    return SB.from("shortlist").select("content_name").then(function (res) {
+    return SB.from("shortlist").select("content_name,promoted_by").then(function (res) {
       if (res.error) throw res.error;
       promotedSet = new Set((res.data || []).map(function (r) { return (r.content_name || "").trim(); }));
+      promotedBy = {};
+      (res.data || []).forEach(function (r) { if (r.promoted_by) promotedBy[(r.content_name || "").trim()] = r.promoted_by; });
     }).catch(function (err) {
       console.warn("[shortlist] 목록 조회 실패:", err);
     });
+  }
+  function promoterLabel() {
+    var cur = ER && ER.current();
+    return cur ? ER.name(cur) + " (" + ER.groupLabel(ER.group(cur)) + " · " + ER.label(cur) + ")" : "";
   }
   function doPromote() {
     if (!sbEnabled) { setPbStatus("Supabase 미설정 · 올리기 불가", "err"); return; }
     var ids = Array.from(selSet);
     if (!ids.length) return;
+    if (ER && !ER.current()) { setPbStatus("누가 올렸는지 남기기 위해 먼저 로그인하세요", "err"); ER.openLogin(); return; }
     var rows = ids.map(function (id) {
       var w = WORK_BY_ID[id];
       if (!w) return null;
       var m = toEvalWork(w);
       if (!m.content_name) return null;
-      return { content_name: m.content_name, category: m.category, work: m.work, promoted_by: "" };
+      return { content_name: m.content_name, category: m.category, work: m.work, promoted_by: promoterLabel() };
     }).filter(Boolean);
     if (!rows.length) { setPbStatus("올릴 항목이 없습니다", "err"); return; }
 
@@ -393,7 +403,7 @@
     setPbStatus("올리는 중…");
     SB.from("shortlist").upsert(rows, { onConflict: "content_name" }).then(function (res) {
       if (res.error) throw res.error;
-      rows.forEach(function (r) { promotedSet.add(r.content_name); });
+      rows.forEach(function (r) { promotedSet.add(r.content_name); promotedBy[r.content_name] = r.promoted_by; });
       selSet.clear();
       setPbStatus(rows.length.toLocaleString("ko") + "건을 평가 숏리스트로 올렸습니다 ✓", "ok");
       render();
@@ -465,6 +475,8 @@
     document.getElementById("selClearBtn").addEventListener("click", function () { selSet.clear(); setPbStatus(""); render(); });
     document.getElementById("promoteBtn").addEventListener("click", doPromote);
 
+    // 평가자 로그인 바 (index.html 과 같은 등록·세션을 쓴다)
+    if (ER) ER.mountUI({ SB: SB, statusNote: function () { return "숏리스트로 올리면 이 이름으로 기록됨"; }, onChange: function () { updatePromoteBar(); } });
     // 이미 올라간 항목을 불러와 표시(없으면 무시) — Supabase 비활성 시 안내
     if (sbEnabled) { fetchPromoted().then(render); }
     else { setPbStatus("Supabase 미설정 · 로컬에서는 올리기 비활성", "err"); }

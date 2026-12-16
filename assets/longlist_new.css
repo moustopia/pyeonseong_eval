@@ -70,6 +70,7 @@
 }
 .prom-chip:hover { background: var(--amber); }   /* 내리기 신호 */
 table.long tbody tr.row.promoted td { opacity: 0.62; }
+.prom-by { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 72px; }
 table.long tbody tr.row.promoted td.c-sel { opacity: 1; }   /* 내리기 버튼은 또렷하게 */
 table.long td.c-sel, table.long th.c-sel {
   text-align: center;

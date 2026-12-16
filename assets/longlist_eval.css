@@ -236,13 +236,21 @@
   border: none; background: none; font-size: 24px; line-height: 1;
   color: var(--muted); cursor: pointer;
 }
-.role-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.role-groups { margin-bottom: 14px; }
+.role-group { margin-bottom: 10px; }
+.role-group > .rg-label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; margin-bottom: 6px; }
+.role-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
 .role-tab {
-  flex: 1; padding: 10px; border-radius: 9px; cursor: pointer;
+  flex: 1 1 30%; min-width: 90px; padding: 10px; border-radius: 9px; cursor: pointer;
   border: 1px solid var(--line); background: #fff;
   font-size: 13.5px; font-weight: 700; color: var(--ink-soft);
 }
 .role-tab.active { background: var(--green); color: #fff; border-color: var(--green); }
+.role-tab.taken { opacity: .72; }
+.role-tab.role-new { border-style: dashed; color: var(--muted); flex: 0 0 auto; min-width: 0; }
+.role-tab.role-new:hover { color: var(--green); border-color: var(--green); }
+.login-field input[readonly] { background: #f4f6f7; color: var(--muted); }
+.role-tab small { display: block; font-size: 10px; font-weight: 400; margin-top: 2px; }
 .login-field { display: block; font-size: 12px; font-weight: 700; color: var(--ink-soft); margin-bottom: 12px; }
 .login-field input {
   display: block; width: 100%; margin-top: 5px;
@@ -322,7 +330,7 @@ table.lle tbody td {
 }
 
 /* 작품 묶음 구분선 — 굵은 잉크 괘선 */
-table.lle tbody tr.r-p1 td { border-top: 2px solid var(--rule); }
+table.lle tbody tr.r-first td { border-top: 2px solid var(--rule); }
 
 /* 병합 셀 */
 table.lle tbody td.merged { background: var(--surface); font-size: 12px; }
@@ -363,8 +371,9 @@ table.lle tbody td.total-cell {
 }
 
 /* 평가자 행 배경 */
-table.lle tbody tr.r-p1 td.data { background: var(--surface); }
-table.lle tbody tr.r-p2 td.data { background: #f4f6f7; }
+table.lle tbody tr.r-internal td.data { background: var(--surface); }
+table.lle tbody tr.r-internal.r-alt td.data { background: #f4f6f7; }
+table.lle tbody tr.r-coach td.data { background: #f3f0ea; }
 table.lle tbody tr.r-ai td.data { background: var(--green-soft); }
 
 /* 점수 입력칸 */
@@ -427,9 +436,13 @@ table.lle td.rating-cell { border-left: 2px solid var(--rule); }
   border: 1px solid transparent;
   white-space: nowrap;
 }
+.ev-badge.internal { background: var(--surface); color: var(--ink); border-color: var(--ink); }
 .ev-badge.p1 { background: var(--surface); color: var(--ink); border-color: var(--ink); }
 .ev-badge.p2 { background: var(--amber-soft); color: #7a531f; border-color: #d8c19a; }
 .ev-badge.ai { background: var(--green); color: var(--paper); }
+.ev-badge.coach { background: #efe6d6; color: #6b4d12; border-color: #c9ad7a; }
+/* 총점 셀 아래 구성(내부·코치·AI) */
+.tot-sub { display: block; margin-top: 3px; font-size: 10px; font-weight: 400; line-height: 1.35; color: var(--muted); white-space: normal; }
 
 /* 신규 항목 뱃지 (직전 배포 대비 새로 들어온 항목) */
 .new-badge {
@@ -543,7 +556,7 @@ table.lle tbody tr.detail-row td {
   margin: 0 0 10px; font-size: 12px; letter-spacing: 0.06em;
   color: var(--green); font-weight: 700;
 }
-.rz-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.rz-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
 .rz-col { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 13px 15px; background: var(--surface-2); box-shadow: var(--sh-sm); }
 .rz-col .rz-head {
   font-size: 12.5px; font-weight: 700; margin-bottom: 10px;

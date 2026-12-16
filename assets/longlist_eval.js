@@ -1,8 +1,12 @@
 /* =============================================================================
  *  편성회의 Agent — 평가 숏리스트 확인 페이지 로직 (멀티 카테고리)
  *  - 카테고리 탭: 콘텐츠 / 공연·전시 / 스포츠 (window.LONGLIST_DATASETS)
- *  - 작품 1개 = 3행(사람1 입력 / 사람2 입력 / AI 읽기전용)
- *  - 평점(행별) = 4축 평균(2자리), 총점(작품별) = 사람1·사람2·AI 평점 평균
+ *  - 작품 1개 = (입력한 평가자 수 + 본인 + 1)행: 내부 실무자 행들 / 코치 행들 / AI 읽기전용 행
+ *    평가자 자리는 제한 없음(assets/evaluators.js). 점수를 넣은 사람과 로그인한 본인만 행으로 보인다.
+ *  - 평점(행별) = 4축 평균(2자리)
+ *    총점(작품별) = 내부 평점 평균 · 코치 평점 평균 · AI 평점 의 평균 (입력된 그룹만)
+ *  - 코치 로그인 시 다른 평가자 행은 숨긴다 (config.js COACH_SEES_OTHERS 가 true 가 아니면, 편향 방지)
+ *  - Supabase evaluations 행: evaluator = 역할 id(p1/c1…), evaluator_type = internal|coach
  *  - 카테고리별 컬럼/상세필드/필터를 동적 구성, 입력은 카테고리별로 분리 저장
  * ========================================================================== */
 (function () {
@@ -153,6 +157,7 @@
       var w = r.work || {};
       w.콘텐츠명 = name;
       w._promoted = true;
+      w._promoted_by = r.promoted_by || "";
       ds.works.push(w);
     });
   }
@@ -188,18 +193,42 @@
   var DS, DATA, META, COLS, DETAIL, NAMEFIELD, FILTERFIELD, OPENDATEFIELD, HAS_COUNTRY, HAS_OPENDATE, COLSPAN;
   // 입력 상태는 카테고리와 무관하게 콘텐츠명 기준 공통 저장소에 보관한다.
   // (Supabase 도 content_name 기준이라, 전체↔개별 탭이 같은 작품을 자동 공유한다)
-  var LS_KEY = "lle_eval_v2";
+  var LS_KEY = "lle_eval_v3";       // { 콘텐츠명: { scores:{역할:{축:값}}, reasons:{역할:{축:글}} } }
+  var LS_KEY_V2 = "lle_eval_v2";    // 이전 형식 { p1,p2,r1,r2 } — 처음 한 번 v3 로 옮긴다
   var saved = {}, state = [], indexByName = {}, boundKey = {};
+
+  /* ---------- 평가자 역할 (assets/evaluators.js 공용 모듈) ---------- */
+  var CFG = window.LLE_CONFIG || {};
+  var ER = window.EvalRoles;
+  function isRole(id) { return ER.validId(id); }
+  function roleGroup(id) { return ER.group(id); }
+  function groupLabel(g) { return ER.groupLabel(g); }
+  function rolesOf(group) { return ER.ids(group); }
+  function allRoles() { return ER.ids(); }
+  function roleName(id) { return ER.name(id); }
+  // 화면에 보이는 역할(작품별): 코치 로그인(숨김)이면 본인만. 그 외엔 본인 + 입력이 있는 사람
+  function visibleRoles(i) {
+    var cur = ER.current();
+    if (ER.hidesOthers()) return [cur];
+    var out = [];
+    allRoles().forEach(function (r) { if (r === cur || (i != null && hasInput(i, r))) out.push(r); });
+    if (cur && out.indexOf(cur) < 0) out.push(cur);
+    return out;
+  }
+  function hasInput(i, r) {
+    var sc = state[i].scores[r], rs = state[i].reasons[r];
+    if (sc) for (var k = 0; k < AXES.length; k++) if (sc[AXES[k]] != null && sc[AXES[k]] !== "") return true;
+    if (rs) for (var j = 0; j < AXES.length; j++) if (rs[AXES[j]]) return true;
+    return false;
+  }
+  function scoresOf(i, r) { return state[i].scores[r] || (state[i].scores[r] = emptyScores()); }
+  function reasonsOf(i, r) { return state[i].reasons[r] || (state[i].reasons[r] = emptyReasons()); }
+  function emptyScores() { var r = {}; AXES.forEach(function (a) { r[a] = null; }); return r; }
+  function emptyReasons() { var r = {}; AXES.forEach(function (a) { r[a] = ""; }); return r; }
   var countrySel = new Set();   // 국가 다중 선택 (콘텐츠 전용)
 
-  /* ---------- 평가자 로그인 (정적·로컬, 카테고리 공통) ---------- */
-  var USERS_KEY = "lle_users_v1";
-  var SESSION_KEY = "lle_session_v1";
-  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) { h = ((h << 5) + h) + s.charCodeAt(i); h |= 0; } return String(h >>> 0); }
-  function getUsers() { try { return JSON.parse(localStorage.getItem(USERS_KEY) || "{}") || {}; } catch (e) { return {}; } }
-  function saveUsers(u) { try { localStorage.setItem(USERS_KEY, JSON.stringify(u)); } catch (e) {} }
-  var currentRole = localStorage.getItem(SESSION_KEY) || null; // 'p1' | 'p2' | null
-  var serverNames = {};
+  /* ---------- 평가자 로그인: evaluators.js 가 담당 ---------- */
+  var serverNames = {};   // evaluations.evaluator_name (등록 전 이름 참고용)
 
   /* ---------- 이름 토큰 매칭 (build_eval_from_verified.py 의 신규/기존 판정과 동일 규칙) ----------
      배치마다 제목이 연도·회차·라운드·스폰서·괄호부제·띄어쓰기 차이로 약간씩 바뀌어
@@ -241,30 +270,7 @@
     }
     return false;
   }
-  function roleName(role) {
-    var u = getUsers()[role];
-    return (u && u.name) || serverNames[role] || (role === "p1" ? "평가자1" : "평가자2");
-  }
-  function attemptLogin(role, name, pw) {
-    var users = getUsers();
-    var rec = users[role];
-    if (!rec) {
-      if (!name) return "이름을 입력하세요.";
-      if (!pw) return "비밀번호를 입력하세요.";
-      users[role] = { name: name, pw: hash(pw) };
-      saveUsers(users);
-    } else {
-      if (hash(pw) !== rec.pw) return "비밀번호가 일치하지 않습니다.";
-      if (name && name !== rec.name) { rec.name = name; saveUsers(users); }
-    }
-    currentRole = role;
-    try { localStorage.setItem(SESSION_KEY, role); } catch (e) {}
-    return null;
-  }
-  function logout() { currentRole = null; try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
-
   /* ---------- Supabase 공용 저장소 ---------- */
-  var CFG = window.LLE_CONFIG || {};
   var SB = null, sbEnabled = false;
   if (CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase && window.supabase.createClient) {
     try { SB = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY); sbEnabled = true; } catch (e) { sbEnabled = false; }
@@ -285,16 +291,15 @@
     setSync("불러오는 중…");
     return SB.from("evaluations").select("*").then(function (res) {
       if (res.error) throw res.error;
-      var rows = (res.data || []).filter(function (row) {
-        return row.evaluator === "p1" || row.evaluator === "p2";
-      });
+      var rows = (res.data || []).filter(function (row) { return isRole(row.evaluator); });
+      rows.forEach(function (row) { ER.ensure(row.evaluator); if (row.evaluator_name) serverNames[row.evaluator] = row.evaluator_name; });
       function applyRow(i, row) {
         var person = row.evaluator;
-        var reasonKey = person === "p1" ? "r1" : "r2";
         var sc = row.scores || {}, rs = row.reasons || {};
+        var S = scoresOf(i, person), R = reasonsOf(i, person);
         AXES.forEach(function (a) {
-          if (sc[a] != null && sc[a] !== "") state[i][person][a] = String(sc[a]);
-          if (rs[a] != null) state[i][reasonKey][a] = String(rs[a]);
+          if (sc[a] != null && sc[a] !== "") S[a] = String(sc[a]);
+          if (rs[a] != null) R[a] = String(rs[a]);
         });
         if (row.evaluator_name) serverNames[person] = row.evaluator_name;
       }
@@ -339,15 +344,15 @@
   }
   function pushRow(i, person) {
     if (!sbEnabled) return;
-    var reasonKey = person === "p1" ? "r1" : "r2";
     // 퍼지 재연결된 항목은 DB의 원래(이전 이름) 행을 그대로 갱신해 중복 행을 만들지 않는다.
     var keyName = (boundKey[i] && boundKey[i][person]) || DATA[i].콘텐츠명;
     var row = {
       content_name: keyName,
       evaluator: person,
+      evaluator_type: roleGroup(person),
       evaluator_name: roleName(person),
-      scores: state[i][person],
-      reasons: state[i][reasonKey],
+      scores: scoresOf(i, person),
+      reasons: reasonsOf(i, person),
       updated_at: new Date().toISOString()
     };
     setSync("저장 중…");
@@ -369,7 +374,7 @@
     var out = {};
     try { out = JSON.parse(localStorage.getItem(LS_KEY) || "{}") || {}; } catch (e) { out = {}; }
     DATA.forEach(function (w, i) {
-      out[w.콘텐츠명] = { p1: state[i].p1, p2: state[i].p2, r1: state[i].r1, r2: state[i].r2 };
+      out[w.콘텐츠명] = { scores: state[i].scores, reasons: state[i].reasons };
     });
     try { localStorage.setItem(LS_KEY, JSON.stringify(out)); } catch (e) {}
   }
@@ -398,13 +403,35 @@
     });
     return cnt ? Math.round((sum / cnt) * 100) / 100 : null;
   }
-  function totalOf(i) {
-    var w = DATA[i];
-    var vals = [personRating(state[i].p1), personRating(state[i].p2), aiRating(w)]
-      .filter(function (v) { return v != null; });
+  function avg(vals) {
+    vals = vals.filter(function (v) { return v != null; });
     if (!vals.length) return null;
     var s = vals.reduce(function (a, b) { return a + b; }, 0);
     return Math.round((s / vals.length) * 100) / 100;
+  }
+  // 그룹별 평점 평균: 내부(p*) · 코치(c*) · AI
+  function groupRatings(i) {
+    var w = DATA[i];
+    return {
+      internal: avg(rolesOf("internal").map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; })),
+      coach: avg(rolesOf("coach").map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; })),
+      ai: aiRating(w)
+    };
+  }
+  // 총점 = 입력된 그룹 평균들의 평균 (내부 2인이 코치 3인보다 가중되지 않게 그룹 단위로 묶는다)
+  function totalOf(i) {
+    var g = groupRatings(i);
+    return avg([g.internal, g.coach, g.ai]);
+  }
+  function totalCellHTML(i) {
+    var tot = totalOf(i), g = groupRatings(i);
+    // 코치 로그인(다른 점수 숨김)일 때는 구성 내역도 숨긴다
+    if (ER.hidesOthers()) return tot == null ? "—" : fmt2(tot);
+    var parts = [];
+    parts.push("내부 " + (g.internal == null ? "—" : fmt2(g.internal)));
+    parts.push("코치 " + (g.coach == null ? "—" : fmt2(g.coach)));
+    parts.push("AI " + (g.ai == null ? "—" : fmt2(g.ai)));
+    return (tot == null ? "—" : fmt2(tot)) + '<span class="tot-sub">' + parts.join(" · ") + "</span>";
   }
   function fmt2(n) { return n == null ? "" : Number(n).toFixed(2); }
 
@@ -482,7 +509,7 @@
 
     COLSPAN = COLS.length + AXES.length + 2;
     title.setAttribute("colspan", COLSPAN);
-    title.textContent = "편성회의 " + DS.label + " 평가 숏리스트 · 사람 평가자 2인 입력 + AI 평가";
+    title.textContent = "편성회의 " + DS.label + " 평가 숏리스트 · 사람 평가(내부·코치) + AI 평가";
   }
 
   /* ---------- 필터 옵션 빌드 (데이터셋 전환 시 재구성) ---------- */
@@ -570,9 +597,9 @@
   function badge(cls, txt) { return '<span class="ev-badge ' + cls + '">' + txt + "</span>"; }
 
   function inputCell(i, person, axis) {
-    var v = state[i][person][axis];
-    var dis = (currentRole === person) ? "" : " disabled";
-    var ttl = dis ? (currentRole ? " title=\"" + roleName(currentRole) + "(으)로 로그인 — 본인 행만 입력 가능\"" : " title=\"로그인 후 입력 가능\"") : "";
+    var v = scoresOf(i, person)[axis];
+    var dis = (ER.current() === person) ? "" : " disabled";
+    var ttl = dis ? (ER.current() ? " title=\"" + roleName(ER.current()) + "(으)로 로그인 — 본인 행만 입력 가능\"" : " title=\"로그인 후 입력 가능\"") : "";
     return '<td class="data"><input class="score-in" type="number" min="0" max="10" step="0.5" ' +
       'inputmode="decimal" data-i="' + i + '" data-p="' + person + '" data-a="' + axis + '"' + dis + ttl +
       ' value="' + (v == null ? "" : esc(v)) + '" /></td>';
@@ -581,10 +608,11 @@
     var v = (w[axis] == null || w[axis] === "") ? "-" : w[axis];
     return '<td class="data ai-val">' + esc(v) + "</td>";
   }
+  function badgeCls(person) { return roleGroup(person) + " " + person; }
   function rateCellHTML(i, person) {
-    var r = personRating(state[i][person]);
+    var r = personRating(scoresOf(i, person));
     var cls = r == null ? "rating-cell empty" : "rating-cell";
-    var b = badge(person, roleName(person));
+    var b = badge(badgeCls(person), roleName(person));
     return '<td class="' + cls + '" id="rate-' + i + "-" + person + '">' + b +
       (r == null ? "—" : fmt2(r)) + "</td>";
   }
@@ -608,24 +636,26 @@
   }
 
   function reasonsHTML(i) {
-    function col(person, reasonKey, label) {
-      var editable = (currentRole === person);
+    function col(person, label) {
+      var editable = (ER.current() === person);
       var cls = "rz-col " + (editable ? "editable" : "locked");
       var tag = editable
         ? '<span class="lock-tag" style="border-color:var(--green);color:var(--green)">입력 중</span>'
-        : '<span class="lock-tag">' + (currentRole ? "잠금" : "로그인 필요") + "</span>";
+        : '<span class="lock-tag">' + (ER.current() ? "잠금" : "로그인 필요") + "</span>";
       var rows = AXES.map(function (a) {
-        var v = state[i][reasonKey][a] || "";
+        var v = reasonsOf(i, person)[a] || "";
         return '<div class="rz-row"><label>' + a + ' 사유</label>' +
-          '<textarea class="reason-in" data-i="' + i + '" data-r="' + reasonKey + '" data-a="' + a + '"' +
+          '<textarea class="reason-in" data-i="' + i + '" data-r="' + person + '" data-a="' + a + '"' +
           (editable ? "" : " disabled") +
           ' placeholder="' + (editable ? a + " 점수를 그렇게 준 이유" : "") + '">' + esc(v) + "</textarea></div>";
       }).join("");
-      return '<div class="' + cls + '"><div class="rz-head">' + esc(label) + tag + "</div>" + rows + "</div>";
+      var grp = '<span class="lock-tag">' + groupLabel(roleGroup(person)) + "</span>";
+      return '<div class="' + cls + '"><div class="rz-head">' + esc(label) + grp + tag + "</div>" + rows + "</div>";
     }
+    var vr = visibleRoles(i);
+    if (!vr.length) return '<div class="human-reasons"><h4>사람 평가 사유</h4><p class="lock-tag">아직 입력한 평가자가 없습니다. 로그인하면 본인 칸이 생깁니다.</p></div>';
     return '<div class="human-reasons"><h4>사람 평가 사유 (축별 입력)</h4><div class="rz-cols">' +
-      col("p1", "r1", roleName("p1")) +
-      col("p2", "r2", roleName("p2")) +
+      vr.map(function (r) { return col(r, roleName(r)); }).join("") +
       "</div></div>";
   }
 
@@ -645,17 +675,18 @@
     return any ? out : '<div class="rsn-body">' + esc(text) + "</div>";
   }
 
+  function rowSpan(i) { return visibleRoles(i).length + 1; }   // 평가자 행 + AI 행
   function leadCellsHTML(i, w) {
     var html = "";
     COLS.forEach(function (c) {
       if (c.f === NAMEFIELD) {
         var newBadge = (w._diff === "new") ? '<span class="new-badge" title="직전 배포에 없던 신규 항목">신규</span>' : "";
-        var promBadge = w._promoted ? '<span class="new-badge prom" title="롱리스트에서 올린 작품">추가</span>' : "";
+        var promBadge = w._promoted ? '<span class="new-badge prom" title="' + esc("롱리스트에서 올린 작품" + (w._promoted_by ? " · " + w._promoted_by : "")) + '">추가</span>' : "";
         var promDown = w._promoted ? '<button type="button" class="prom-down" data-i="' + i + '" title="평가 숏리스트에서 내리기 (신규 롱리스트에는 남고, 점수는 보존)">내리기</button>' : "";
-        html += '<td class="merged name" rowspan="3" data-i="' + i + '"><span class="chev">▶</span>' + esc(w[c.f] || "-") + promBadge + promDown + newBadge + "</td>";
+        html += '<td class="merged name" rowspan="' + rowSpan(i) + '" data-i="' + i + '"><span class="chev">▶</span>' + esc(w[c.f] || "-") + promBadge + promDown + newBadge + "</td>";
       } else {
         var val = (c.f === "공개일" || c.f === "시작일") ? openDisplay(w[c.f]) : (w[c.f] || "-");
-        html += '<td class="merged ' + leadCellClass(c) + '" rowspan="3">' + esc(val) + "</td>";
+        html += '<td class="merged ' + leadCellClass(c) + '" rowspan="' + rowSpan(i) + '">' + esc(val) + "</td>";
       }
     });
     return html;
@@ -682,27 +713,29 @@
     var html = "";
     idxs.forEach(function (i) {
       var w = DATA[i];
-      var tot = totalOf(i);
       var aiR = aiRating(w);
+      var vis = visibleRoles(i);
 
-      // 행1: 사람1 (병합 셀 포함)
-      html += '<tr class="r-p1" data-work="' + i + '">';
-      html += leadCellsHTML(i, w);
-      AXES.forEach(function (a) { html += inputCell(i, "p1", a); });
-      html += rateCellHTML(i, "p1");
-      html += '<td class="merged total-cell" rowspan="3" id="total-' + i + '">' + (tot == null ? "—" : fmt2(tot)) + "</td>";
-      html += "</tr>";
+      // 평가자 행들: 첫 행에 병합 셀(작품 정보·총점)을 붙인다
+      var altCount = 0;
+      vis.forEach(function (person, k) {
+        var g = roleGroup(person);
+        var cls = "r-" + g + (k === 0 ? " r-first" : "") + " r-" + person;
+        if (g === "internal") { if (altCount % 2 === 1) cls += " r-alt"; altCount++; }
+        html += '<tr class="' + cls + '" data-work="' + i + '">';
+        if (k === 0) html += leadCellsHTML(i, w);
+        AXES.forEach(function (a) { html += inputCell(i, person, a); });
+        html += rateCellHTML(i, person);
+        if (k === 0) html += '<td class="merged total-cell" rowspan="' + rowSpan(i) + '" id="total-' + i + '">' + totalCellHTML(i) + "</td>";
+        html += "</tr>";
+      });
 
-      // 행2: 사람2
-      html += '<tr class="r-p2" data-work="' + i + '">';
-      AXES.forEach(function (a) { html += inputCell(i, "p2", a); });
-      html += rateCellHTML(i, "p2");
-      html += "</tr>";
-
-      // 행3: AI (읽기전용)
-      html += '<tr class="r-ai" data-work="' + i + '">';
+      // 마지막 행: AI (읽기전용). 평가자 행이 없으면 이 행이 병합 셀을 가진다
+      html += '<tr class="r-ai' + (vis.length ? "" : " r-first") + '" data-work="' + i + '">';
+      if (!vis.length) html += leadCellsHTML(i, w);
       AXES.forEach(function (a) { html += aiCell(w, a); });
       html += '<td class="rating-cell" data-ai="1">' + badge("ai", "AI") + (aiR == null ? "—" : fmt2(aiR)) + "</td>";
+      if (!vis.length) html += '<td class="merged total-cell" id="total-' + i + '">' + totalCellHTML(i) + "</td>";
       html += "</tr>";
 
       // 상세 펼침 행
@@ -743,17 +776,16 @@
       var leadVals = COLS.map(function (c) { return w[c.f]; });
       var omLabel = HAS_OPENDATE ? openInfo(w[OPENDATEFIELD]).label : null;
       var detailVals = DETAIL.map(function (d) { return w[d.f]; });
-      var rows = [
-        { who: roleName("p1"), sc: state[i].p1, rate: personRating(state[i].p1), rsn: state[i].r1 },
-        { who: roleName("p2"), sc: state[i].p2, rate: personRating(state[i].p2), rsn: state[i].r2 },
-        { who: "AI", sc: { 화제성: w.화제성, 독창성: w.독창성, 근접성: w.근접성, 영향성: w.영향성 }, rate: aiRating(w), rsn: null }
-      ];
+      var rows = allRoles().filter(function (r) { return hasInput(i, r); }).map(function (r) {
+        return { who: roleName(r), grp: groupLabel(roleGroup(r)), sc: scoresOf(i, r), rate: personRating(scoresOf(i, r)), rsn: reasonsOf(i, r) };
+      });
+      rows.push({ who: "AI", grp: "AI", sc: { 화제성: w.화제성, 독창성: w.독창성, 근접성: w.근접성, 영향성: w.영향성 }, rate: aiRating(w), rsn: null });
       rows.forEach(function (rw) {
         var rsn = rw.rsn || {};
         var line = [w.순위].concat(leadVals);
         if (HAS_OPENDATE) line.push(omLabel);
         line = line.concat([
-          rw.who,
+          rw.grp, rw.who,
           rw.sc.화제성, rw.sc.독창성, rw.sc.근접성, rw.sc.영향성,
           (rw.rate == null ? "" : fmt2(rw.rate)),
           (tot == null ? "" : fmt2(tot)),
@@ -791,11 +823,26 @@
     HAS_OPENDATE = !!DS.opendate;
 
     try { saved = JSON.parse(localStorage.getItem(LS_KEY) || "{}") || {}; } catch (e) { saved = {}; }
+    // 이전 형식(v2: p1/p2/r1/r2)만 있으면 한 번 옮긴다
+    if (!Object.keys(saved).length) {
+      try {
+        var old = JSON.parse(localStorage.getItem(LS_KEY_V2) || "{}") || {};
+        Object.keys(old).forEach(function (name) {
+          var o = old[name] || {};
+          saved[name] = { scores: { p1: o.p1, p2: o.p2 }, reasons: { p1: o.r1, p2: o.r2 } };
+        });
+        if (Object.keys(saved).length) localStorage.setItem(LS_KEY, JSON.stringify(saved));
+      } catch (e) {}
+    }
     state = DATA.map(function (w) {
       var s = saved[w.콘텐츠명] || {};
+      var ss = s.scores || {}, rr = s.reasons || {};
       function pickScore(o) { var r = {}; AXES.forEach(function (a) { r[a] = (o && o[a] != null && o[a] !== "") ? String(o[a]) : null; }); return r; }
       function pickReason(o) { var r = {}; AXES.forEach(function (a) { r[a] = (o && o[a] != null) ? String(o[a]) : ""; }); return r; }
-      return { p1: pickScore(s.p1), p2: pickScore(s.p2), r1: pickReason(s.r1), r2: pickReason(s.r2) };
+      var st = { scores: {}, reasons: {} };
+      Object.keys(ss).forEach(function (r) { if (isRole(r)) { ER.ensure(r); st.scores[r] = pickScore(ss[r]); } });
+      Object.keys(rr).forEach(function (r) { if (isRole(r)) { ER.ensure(r); st.reasons[r] = pickReason(rr[r]); } });
+      return st;
     });
     indexByName = {};
     boundKey = {};
@@ -889,9 +936,10 @@
         var ri = +el.getAttribute("data-i");
         var rk = el.getAttribute("data-r");
         var ra = el.getAttribute("data-a");
-        state[ri][rk][ra] = el.value;
+        if (!isRole(rk)) return;
+        reasonsOf(ri, rk)[ra] = el.value;
         persist();
-        schedulePush(ri, rk === "r1" ? "p1" : "p2");
+        schedulePush(ri, rk);
         return;
       }
       if (!el.classList.contains("score-in")) return;
@@ -900,17 +948,18 @@
       var a = el.getAttribute("data-a");
       var pr = parseScore(el.value);
       el.classList.toggle("invalid", !pr.valid);
-      state[i][p][a] = (el.value === "") ? null : el.value;
+      if (!isRole(p)) return;
+      scoresOf(i, p)[a] = (el.value === "") ? null : el.value;
       persist();
       schedulePush(i, p);
       var rcell = document.getElementById("rate-" + i + "-" + p);
       if (rcell) {
-        var r = personRating(state[i][p]);
+        var r = personRating(scoresOf(i, p));
         rcell.className = r == null ? "rating-cell empty" : "rating-cell";
-        rcell.innerHTML = badge(p, roleName(p)) + (r == null ? "—" : fmt2(r));
+        rcell.innerHTML = badge(badgeCls(p), roleName(p)) + (r == null ? "—" : fmt2(r));
       }
       var tcell = document.getElementById("total-" + i);
-      if (tcell) { var t = totalOf(i); tcell.textContent = t == null ? "—" : fmt2(t); }
+      if (tcell) tcell.innerHTML = totalCellHTML(i);
     });
 
     rowsEl.addEventListener("change", function (e) {
@@ -955,78 +1004,25 @@
   }
 
   /* ---------- 로그인 UI ---------- */
-  var selectedRole;
-  function updateAuthBar() {
-    var bar = document.getElementById("authbar");
-    var st = document.getElementById("authStatus");
-    var btn = document.getElementById("authBtn");
-    if (currentRole) {
-      bar.classList.add("on");
-      st.innerHTML = "로그인: <b>" + esc(roleName(currentRole)) + "</b> · " +
-        (currentRole === "p1" ? "평가자1" : "평가자2") + " 행만 입력 가능";
-      btn.textContent = "로그아웃";
-    } else {
-      bar.classList.remove("on");
-      st.textContent = "로그인되지 않음 · 읽기 전용";
-      btn.textContent = "평가자 로그인";
-    }
-  }
-  function selectRole(role) {
-    selectedRole = role;
-    Array.prototype.forEach.call(document.querySelectorAll(".role-tab"), function (t) {
-      t.classList.toggle("active", t.getAttribute("data-role") === role);
-    });
-    var u = getUsers()[role];
-    document.getElementById("loginName").value = u ? u.name : "";
-    document.getElementById("loginPw").placeholder = u ? "비밀번호" : "새 비밀번호 (등록)";
-  }
-  function openLogin() {
-    selectRole(selectedRole || currentRole || "p1");
-    document.getElementById("loginPw").value = "";
-    document.getElementById("loginMsg").textContent = "";
-    document.getElementById("loginBack").classList.add("show");
-    document.getElementById("loginName").focus();
-  }
-  function closeLogin() { document.getElementById("loginBack").classList.remove("show"); }
-  function doLogin() {
-    var name = document.getElementById("loginName").value.trim();
-    var pw = document.getElementById("loginPw").value;
-    var err = attemptLogin(selectedRole, name, pw);
-    if (err) { document.getElementById("loginMsg").textContent = err; return; }
-    closeLogin();
-    updateAuthBar();
-    render();
-  }
   function wireLoginUI() {
-    var loginBack = document.getElementById("loginBack");
-    Array.prototype.forEach.call(document.querySelectorAll(".role-tab"), function (t) {
-      t.addEventListener("click", function () {
-        selectRole(t.getAttribute("data-role"));
-        document.getElementById("loginMsg").textContent = "";
-      });
-    });
-    document.getElementById("loginBtn").addEventListener("click", doLogin);
-    document.getElementById("loginPw").addEventListener("keydown", function (e) { if (e.key === "Enter") doLogin(); });
-    document.getElementById("loginName").addEventListener("keydown", function (e) { if (e.key === "Enter") document.getElementById("loginPw").focus(); });
-    document.getElementById("loginClose").addEventListener("click", closeLogin);
-    document.getElementById("loginSkip").addEventListener("click", closeLogin);
-    loginBack.addEventListener("click", function (e) { if (e.target === loginBack) closeLogin(); });
-    document.getElementById("authBtn").addEventListener("click", function () {
-      if (currentRole) { logout(); updateAuthBar(); render(); }
-      else openLogin();
+    ER.mountUI({
+      SB: SB,
+      statusNote: function () { return "본인 행만 입력 가능" + (ER.hidesOthers() ? " · 다른 평가자 점수는 숨김" : ""); },
+      onChange: function () { render(); }
     });
   }
+  function openLogin() { ER.openLogin(); }
 
   /* ---------- boot (게이트 통과 후 실행) ---------- */
   function boot() {
     wireOnce();
-    updateAuthBar();
+    wireLoginUI();
     function finish() {
       assembleDatasets();
       buildTabs();
       loadDataset(activeIdx);          // loadDataset 내부에서 fetchAll(점수)까지 수행
       if (!sbEnabled) setSync("로컬 전용 · Supabase 미설정");
-      if (!currentRole) openLogin();
+      if (!ER.current()) openLogin(); else ER.load(SB);
     }
     // 롱리스트에서 올린 작품(shortlist)을 먼저 병합한 뒤 화면 구성
     if (sbEnabled) fetchShortlist().then(mergeShortlist).then(finish).catch(finish);
@@ -1035,6 +1031,7 @@
 
   /* ---------- 접근 암호 게이트 ---------- */
   var GATE_KEY = "lle_gate_v1";
+  var hash = window.EvalRoles.hash;
   (function setupGate() {
     var pw = CFG.SITE_PASSWORD || "";
     var gateBack = document.getElementById("gateBack");

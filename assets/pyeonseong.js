@@ -13,7 +13,12 @@
   var CFG = window.LLE_CONFIG || {};
   var DATASETS = window.LONGLIST_DATASETS || [];
   var AXES = ["화제성", "독창성", "근접성", "영향성"];
-  var SAVE_KEY = "lle_eval_v2";   // 평가 숏리스트 페이지와 공유하는 공통 저장소
+  var SAVE_KEY = "lle_eval_v3";   // 평가 숏리스트 페이지와 공유하는 공통 저장소 { 콘텐츠명: { scores:{역할:…}, reasons:{역할:…} } }
+  /* 평가자 역할 (assets/evaluators.js, 숏리스트 페이지와 동일) */
+  var ER = window.EvalRoles;
+  var ROLE_NAMES = {};   // 서버 evaluator_name
+  function rolesOf(g) { return ER.ids(g); }
+  function roleName(id) { var n = ER.name(id); return (n === ER.label(id) && ROLE_NAMES[id]) ? ROLE_NAMES[id] : n; }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -66,13 +71,23 @@
 
   /* ---------- 평가 입력값 저장소 (localStorage + Supabase) ---------- */
   var SAVED = {};
-  function loadLocal() { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function loadLocal() {
+    var o = {};
+    try { o = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") || {}; } catch (e) { o = {}; }
+    Object.keys(o).forEach(function (n) { Object.keys((o[n] && o[n].scores) || {}).forEach(function (id) { if (ER.validId(id)) ER.ensure(id); }); });
+    return o;
+  }
+  function avg(vals) {
+    vals = vals.filter(function (v) { return v != null; });
+    return vals.length ? Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 100) / 100 : null;
+  }
+  // 총점 = 내부 평균 · 코치 평균 · AI 의 평균 (숏리스트 페이지와 같은 식)
   function ratingsOf(name, w) {
-    var sc = SAVED[name] || {};
-    var p1 = personRating(sc.p1), p2 = personRating(sc.p2), ai = aiRating(w);
-    var vals = [p1, p2, ai].filter(function (v) { return v != null; });
-    var total = vals.length ? Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 100) / 100 : null;
-    return { p1: p1, p2: p2, ai: ai, total: total };
+    var sc = (SAVED[name] && SAVED[name].scores) || {};
+    var internal = avg(rolesOf("internal").map(function (r) { return personRating(sc[r]); }));
+    var coach = avg(rolesOf("coach").map(function (r) { return personRating(sc[r]); }));
+    var ai = aiRating(w);
+    return { internal: internal, coach: coach, ai: ai, total: avg([internal, coach, ai]) };
   }
 
   function setSync(text, kind) {
@@ -98,10 +113,13 @@
         if (res.error) throw res.error;
         (res.data || []).forEach(function (row) {
           var name = row.content_name, person = row.evaluator;
-          if (person !== "p1" && person !== "p2") return;
-          if (!SAVED[name]) SAVED[name] = {};
-          if (row.scores) SAVED[name][person] = row.scores;                       // 점수
-          if (row.reasons) SAVED[name][person === "p1" ? "r1" : "r2"] = row.reasons; // 평가사유
+          if (!ER.validId(person)) return;
+          ER.ensure(person);
+          if (!SAVED[name]) SAVED[name] = { scores: {}, reasons: {} };
+          SAVED[name].scores = SAVED[name].scores || {}; SAVED[name].reasons = SAVED[name].reasons || {};
+          if (row.scores) SAVED[name].scores[person] = row.scores;     // 점수
+          if (row.reasons) SAVED[name].reasons[person] = row.reasons;  // 평가사유
+          if (row.evaluator_name) ROLE_NAMES[person] = row.evaluator_name;
         });
         setSync("동기화됨 " + hhmm(), "ok");
         done(true);
@@ -266,11 +284,15 @@
           '<span class="c-date">' + esc(openDisplay(it.date)) + "</span>" +
           '<span class="c-score">' + fmt2(r.total) + "</span>" +
           '<div class="eval-reasons" hidden>' +
-            '<div class="score-break">AI ' + fmt2(r.ai) + " · 평가자1 " + fmt2(r.p1) + " · 평가자2 " + fmt2(r.p2) + "</div>" +
+            '<div class="score-break">AI ' + fmt2(r.ai) +
+              (rolesOf("internal").length ? " · 내부 " + fmt2(r.internal) : "") +
+              (rolesOf("coach").length ? " · 코치 " + fmt2(r.coach) : "") + "</div>" +
             '<div class="rz-grid">' +
               '<div class="rz-col"><div class="rz-h ai">AI 평가사유</div>' + aiReasonLines(w.평가사유) + "</div>" +
-              '<div class="rz-col"><div class="rz-h">평가자1 평가사유</div>' + personReasonLines(sc.r1, sc.p1) + "</div>" +
-              '<div class="rz-col"><div class="rz-h">평가자2 평가사유</div>' + personReasonLines(sc.r2, sc.p2) + "</div>" +
+              ER.ids().filter(function (id) { return (sc.scores || {})[id] || (sc.reasons || {})[id]; }).map(function (id) {
+                var rs = (sc.reasons || {})[id], ss = (sc.scores || {})[id];
+                return '<div class="rz-col"><div class="rz-h">' + esc(roleName(id)) + (ER.isCoach(id) ? " (코치)" : "") + ' 평가사유</div>' + personReasonLines(rs, ss) + "</div>";
+              }).join("") +
             "</div>" +
           "</div>" +
         "</div>";

@@ -1,6 +1,6 @@
 /* =============================================================================
  *  편성회의 Agent — 월 편성(플랫폼별) 전용 스타일. ux.css 다음에 불러온다.
- *  왼쪽 검은 기둥 = 플랫폼, 위 = 주차, 첫 두 줄 = 메인·서브 테마 (팀 공식 편성안과 같은 읽기 순서)
+ *  카드 한 장 = 테마 또는 플랫폼 하나. 카드마다 첫 줄에 주차, 자리마다 실제 편성 줄(흰 바탕) 아래 AI 추천 줄(연한 파랑). 네 카드의 세로줄이 같다
  * ========================================================================== */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 main.wrap, .topbar .wrap, .foot .wrap { max-width: 1440px; }   /* 표가 넓어 이 화면만 폭을 늘리고 머리띠도 같은 선에 맞춘다 */
@@ -14,94 +14,91 @@ main.wrap, .topbar .wrap, .foot .wrap { max-width: 1440px; }   /* 표가 넓어 
 
 .pp-bar { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 .pp-bar .quick { margin: 0; }
-.pp-bar .linkbtn { margin-left: auto; }
-.pp-weeks { display: none; }
+.pp-bar .pp-mode { order: 3; margin-left: auto; }
+.pp-bar .linkbtn { order: 2; }
+.pp-weeks { display: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 16px; }
+.pp-weeks.show { display: grid; }
+.pp-wt { border: 1px solid #cfcfcf; border-radius: 10px; background: #fff; padding: 9px 4px; min-height: 48px; color: var(--ink-soft); cursor: pointer; }
+.pp-wt b { display: block; font-size: 16px; }
+.pp-wt span { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pp-wt[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.pp-wt[aria-pressed="true"] span { color: #d0d0d0; }
 
-/* ---- 표 ---- */
-.pp-scroll { border: 1px solid var(--line); border-radius: var(--r); overflow-x: auto; overscroll-behavior-x: contain; }
-.pp-table { width: 100%; min-width: 1180px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
-.pp-table th, .pp-table td { padding: 0; text-align: left; vertical-align: top; font-weight: 400; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line-soft); background: #fff; }
-.pp-table tbody:last-child tr:last-child > * { border-bottom: 0; }
+/* ---- 카드와 표 ---- */
+.pp-scroll { position: relative; display: grid; gap: 28px; }
+.c-slot { width: 148px; } .c-kind { width: 90px; }
+.pp-card { min-width: 0; border: 1px solid #cfcfcf; border-radius: 14px; background: #fff; overflow: clip; }
+.pp-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.pp-table th, .pp-table td { padding: 0; text-align: left; vertical-align: top; font-weight: 400; background: #fff; }
+.pp-table td, .pp-table .pp-wk { border-left: 1px solid #e4e4e4; }
 
-.pp-table .pp-corner { width: 248px; padding: 14px 16px; font-size: 13px; font-weight: 600; color: var(--muted); border-left: 0; position: sticky; left: 0; z-index: 3; }
-.pp-table .pp-wk { padding: 12px 14px; }
-.pp-wk b { font-size: 17px; font-weight: 800; letter-spacing: -.03em; margin-right: 8px; }
-.pp-wk span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.pp-wk em { display: inline-block; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: var(--ink); border-radius: 6px; padding: 1px 7px; margin-left: 8px; }
+.pp-table thead th { background: #f3f3f3; border-bottom: 1px solid #cfcfcf; padding: 13px 14px; vertical-align: baseline; }
+.pp-table .pp-title { padding-left: 18px; }
+.pp-title b { font-size: 18px; font-weight: 800; letter-spacing: -.03em; }
+.pp-title span { margin-left: 8px; font-size: 13px; color: #5c5c5c; }
+.pp-wk b { font-size: 16px; font-weight: 800; letter-spacing: -.03em; margin-right: 7px; }
+.pp-wk span { font-size: 13px; color: #5c5c5c; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pp-wk em { display: inline-block; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: var(--ink); border-radius: 6px; padding: 1px 7px; margin-left: 7px; white-space: nowrap; }
 
-/* 테마 두 줄: 이 화면에서 가장 큰 글자 */
-.pp-themes th { padding: 18px 16px; font-size: 14px; font-weight: 700; position: sticky; left: 0; z-index: 2; border-left: 0; }
-.pp-themes td { padding: 16px 14px; }
-.pp-table .pp-theme > * { background: #f3f3f3; border-bottom-color: #e4e4e4; }
-.pp-theme td { font-size: 20px; font-weight: 800; letter-spacing: -.04em; line-height: 1.28; text-wrap: balance; }
-.pp-sub td { font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--ink-soft); }
-.pp-sub th { padding-top: 16px; }
+.pp-table tbody + tbody tr:first-child > * { border-top: 1px solid #cfcfcf; }   /* 자리와 자리 사이는 진하게 */
+.pp-table .pp-slot { padding: 14px 10px 14px 18px; }
+.pp-slot b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -.02em; line-height: 1.35; }
+.pp-slot span { display: block; word-break: keep-all; margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.pp-table .pp-kind { padding: 12px 8px; }
+.pp-kind .pp-src { margin: 0; }
+.pp-table .pp-ai > td, .pp-table .pp-ai > .pp-kind { background: #f2f6ff; }
+.pp-table .pp-real + .pp-ai > * { border-top: 1px solid #dfe7fb; }
 
-/* 플랫폼 기둥과 자리 이름 */
-.pp-table .pp-spine { width: 96px; padding: 16px 12px; background: #0a0a0a; color: #fff; border-left: 0; border-bottom-color: #3a3a3a; position: sticky; left: 0; z-index: 2; }
-.pp-spine b { display: block; font-size: 15px; font-weight: 800; letter-spacing: -.03em; }
-.pp-spine span { display: block; margin-top: 2px; font-size: 12px; color: #b8b8b8; overflow-wrap: anywhere; }
-.pp-table .pp-slot { width: 152px; padding: 14px 14px; background: #fafafa; position: sticky; left: 96px; z-index: 2; border-left: 0; border-right: 1px solid var(--line); }
-.pp-slot b { display: block; font-size: 14px; font-weight: 700; letter-spacing: -.02em; line-height: 1.35; }
-.pp-slot span { display: block; word-break: keep-all; margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
-.pp-plat tr:last-child > *, .pp-themes tr:last-child > *, .pp-plat .pp-spine { border-bottom-color: #b9b9b9; }
+/* 한 주 보기: 왼쪽 실제 편성, 오른쪽 AI 추천 */
+.pp-side .c-slot { width: 250px; }
+.pp-side .pp-aicol { background: #f2f6ff; height: 1px; }
+.pp-side thead th + th { border-left: 1px solid #e4e4e4; }
+.pp-side .pp-act, .pp-side .pp-th-ai, .pp-side .pp-cell { padding: 15px 18px; font-size: 16px; }
+.pp-side .pp-name { font-size: 16px; } .pp-side thead th + th { padding-left: 18px; }
 
-/* 칸 */
-.pp-plat td { height: 1px; }
-.pp-cell { display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: 100%; min-height: 92px; scroll-margin: 130px 0 24px; border: 0; background: none; padding: 13px 14px; text-align: left; color: var(--ink); cursor: pointer; transition: background .15s var(--ease); }
-.pp-cell:hover { background: #f6f6f6; }
-.pp-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; border-radius: 8px; }
-.pp-name { font-size: 15px; font-weight: 700; letter-spacing: -.025em; line-height: 1.38; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-.pp-meta { display: flex; flex-wrap: wrap; gap: 1px 8px; margin-top: 6px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.pp-meta b { color: var(--ink); font-weight: 700; }
-.pp-tag { margin-top: 7px; font-size: 12px; font-weight: 600; color: var(--ink-soft); background: var(--paper-2); border-radius: 6px; padding: 1px 7px; }
-.pp-tag.hand { color: var(--blue); background: var(--blue-soft); }
-.pp-cell.is-empty { color: var(--muted); font-size: 13.5px; }
-.pp-cell.is-off { background: #ededed; color: #555; font-size: 13.5px; font-weight: 600; align-items: center; justify-content: center; }
-.pp-cell.is-list ul { margin: 0; padding: 0; list-style: none; width: 100%; font-size: 13.5px; line-height: 1.6; }
-.pp-cell.is-list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pp-none { color: var(--muted); font-size: 13.5px; font-weight: 500; letter-spacing: -.01em; }
-td > .pp-none { display: inline-block; }
-.pp-plat td > .pp-none { padding: 13px 14px; }
-
-/* 실제 편성 = 검정 태그 + 회색 칸(위), AI 추천 = 파란 태그 + 연한 파란 칸(아래) */
+/* 실제 편성 = 검정 태그 + 흰 줄, AI 추천 = 파란 태그 + 연한 파란 줄, 사람이 바꾼 칸 = 파란 테두리 태그 */
 .pp-src { display: inline-block; flex: none; font-size: 12px; font-weight: 700; line-height: 1.5; letter-spacing: -.01em; border-radius: 6px; padding: 1px 8px; white-space: nowrap; }
 .pp-src.real { background: var(--ink); color: #fff; }
 .pp-src.ai { background: var(--blue); color: #fff; }
 .pp-src.hand { background: #fff; color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue); }
-.pp-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font-size: 13px; color: var(--ink-soft); }
-.pp-key > span > span + span { margin-left: 6px; }
-.pp-table .pp-plat td, .pp-table .pp-themes td { padding: 0; background: #f4f7ff; }
-.pp-in { display: flex; flex-direction: column; align-items: flex-start; height: 100%; }
-.pp-act { width: 100%; padding: 11px 14px 12px; background: #ebebeb; }
-.pp-act b { display: block; margin-top: 4px; font-size: 15px; font-weight: 800; letter-spacing: -.025em; line-height: 1.38; }
-.pp-act.is-off b { font-weight: 600; color: #555; }
-.pp-same { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--blue); background: #fff; border-radius: 6px; padding: 1px 7px; }
-.pp-in > .pp-src { margin: 11px 14px 0; }
-.pp-in .pp-cell { flex: 1; height: auto; min-height: 70px; padding-top: 4px; }
-.pp-in .pp-cell:hover { background: #e6edff; }
-.pp-in .pp-cell.is-off { background: none; color: #555; align-items: flex-start; justify-content: flex-start; }
-.pp-plat .pp-tag { background: #fff; }
-.pp-plat .pp-in > .pp-none { padding: 4px 14px 13px; }
-.pp-th-ai { padding: 11px 14px 13px; }
-.pp-th-ai b { display: block; margin-top: 4px; font-size: 14.5px; font-weight: 600; letter-spacing: -.02em; line-height: 1.4; }
-.pp-theme .pp-act b { font-size: 20px; letter-spacing: -.04em; line-height: 1.28; }
+
+/* 칸 */
+.pp-act, .pp-th-ai { padding: 12px 14px; font-size: 15px; letter-spacing: -.025em; line-height: 1.38; }
+.pp-act b { font-weight: 800; }
+.pp-act.is-off, .pp-act.is-off b { font-weight: 500; color: var(--muted); }
+.pp-same { display: table; margin-top: 5px; font-size: 12px; font-weight: 700; color: var(--blue); background: var(--blue-soft); border-radius: 6px; padding: 1px 7px; }
+.pp-themes tbody:first-of-type .pp-act b { font-size: 20px; letter-spacing: -.04em; line-height: 1.28; text-wrap: balance; }
+.pp-th-ai { font-weight: 600; }
+.pp-ai td { height: 1px; }
+.pp-cell { display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: 100%; min-height: 68px; scroll-margin: 130px 0 24px; border: 0; background: none; padding: 12px 14px 13px; text-align: left; color: var(--ink); cursor: pointer; transition: background .15s var(--ease); }
+.pp-cell:hover { background: #e2ebff; }
+.pp-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; border-radius: 8px; }
+.pp-name { font-size: 15px; font-weight: 600; letter-spacing: -.025em; line-height: 1.38; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.pp-meta { display: flex; flex-wrap: wrap; gap: 1px 8px; margin-top: 4px; font-size: 13px; color: #5f6368; font-variant-numeric: tabular-nums; }
+.pp-meta b { color: var(--ink); font-weight: 700; }
+.pp-tag { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--ink-soft); background: #fff; border-radius: 6px; padding: 1px 7px; }
+.pp-tag.hand { color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue); }
+.pp-cell.is-empty, .pp-cell.is-off { color: #5f6368; font-size: 14px; font-weight: 500; }
+.pp-cell.is-list ul { margin: 0; padding: 0; list-style: none; width: 100%; font-size: 14px; line-height: 1.6; }
+.pp-cell.is-list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-none { color: #5f6368; font-size: 14px; font-weight: 500; letter-spacing: -.01em; }
+td > .pp-none { display: inline-block; padding: 12px 14px; }
 .pd-act { margin: 14px 0 0; padding: 11px 14px 12px; background: #ebebeb; border-radius: 10px; font-size: 15px; }
 .pd-act b { display: block; margin-top: 4px; }
 .pd-src { margin-top: 16px; }
 
 .pp-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
-.pp-undated, .pp-rules { margin-top: 44px; max-width: 860px; }
-.pp-undated h2, .pp-rules h2 { margin: 0 0 4px; font-size: 19px; font-weight: 800; letter-spacing: -.03em; }
+.pp-undated, .pp-rules { margin-top: 44px; }
+.pp-undated h2, .pp-rules h2 { margin: 0 0 4px; font-size: 21px; font-weight: 800; letter-spacing: -.03em; }
 .pp-undated p, .pp-rules p { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
 .pp-undated ul { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 40px; }
 .pp-undated li { break-inside: avoid; padding: 7px 0; font-size: 14.5px; display: flex; gap: 10px; align-items: baseline; }
 .pp-undated li b { font-variant-numeric: tabular-nums; }
 .pp-undated li span { color: var(--muted); font-size: 13px; white-space: nowrap; }
-.pp-rules dl { margin: 12px 0 14px; }
-.pp-rules dl div { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); font-size: 14.5px; }
-.pp-rules dt { font-weight: 700; }
-.pp-rules dd { margin: 0; color: var(--ink-soft); }
+.pp-rules dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 12px 0 14px; }
+.pp-rules dl div { padding: 16px 18px; background: #f3f3f3; border-radius: 14px; font-size: 14.5px; }
+.pp-rules dt { font-size: 16px; font-weight: 800; letter-spacing: -.03em; }
+.pp-rules dd { margin: 4px 0 0; color: var(--ink-soft); }
 
 /* ---- 칸 자세히 ---- */
 .pd { width: min(560px, calc(100vw - 32px)); max-height: min(820px, calc(100dvh - 48px)); border: 0; border-radius: var(--r); padding: 22px 26px 26px; color: var(--ink); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--sh-lg); }
@@ -129,39 +126,40 @@ td > .pp-none { display: inline-block; }
 .pd-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
 .pd-acts select { font-size: 14px; padding: 9px 10px; border: 1px solid #c6c6c6; border-radius: 10px; background: #fff; color: var(--ink); margin-left: 6px; }
 
-/* 다섯 주가 한 화면에 들어오는 폭에서는 주차 줄을 위에 붙여 둔다 */
-@media (min-width: 1260px) {
-  .pp-scroll { overflow: clip; }
-  .pp-table thead th { position: sticky; top: 64px; z-index: 4; }
-  .pp-table thead .pp-corner { z-index: 5; }
+/* 다섯 주가 한 화면에 들어오는 폭: 보고 있는 카드의 주차 줄을 위에 붙여 둔다 */
+@media (min-width: 1260px) { .pp-table thead th { position: sticky; top: 64px; z-index: 4; } }
+/* 그보다 좁으면 표만 옆으로 민다. 자리 이름과 줄 이름은 왼쪽에 남는다 */
+@media (min-width: 821px) and (max-width: 1259px) {
+  .pp-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+  .pp-card:not(.pp-side) { min-width: 1180px; }
+  .pp-table .pp-slot, .pp-table .pp-title { position: sticky; left: 0; z-index: 2; }
+  .pp-table .pp-kind { position: sticky; left: 148px; z-index: 2; }
 }
 
-/* 휴대폰: 한 주씩 */
+/* 휴대폰: 한 주씩. 자리 이름 → 실제 편성 → AI 추천 */
 @media (max-width: 820px) {
-  .pp-weeks { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-bottom: 14px; }
-  .pp-wt { border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 8px 2px; min-height: 48px; color: var(--ink-soft); cursor: pointer; }
-  .pp-wt b { display: block; font-size: 15px; }
-  .pp-wt span { display: block; font-size: 11px; letter-spacing: -.04em; color: var(--muted); white-space: nowrap; }
-  .pp-wt[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .pp-wt[aria-pressed="true"] span { color: #d0d0d0; }
+  .pp-weeks { display: grid; gap: 6px; }
+  .pp-wt { padding: 8px 2px; } .pp-wt b { font-size: 15px; } .pp-wt span { font-size: 11px; letter-spacing: -.04em; }
+  .pp-bar .pp-mode { display: none; }
   .pp-bar { flex-wrap: wrap; gap: 8px; }
+  .pp-bar .quick { max-width: calc(100% + 32px); }
   .qv, .month-tab { min-height: 44px; }
-  .pp-scroll { overflow: visible; border: 0; border-radius: 0; }
-  .pp-table, .pp-table tbody, .pp-table tr { display: block; min-width: 0; width: 100%; }
-  .pp-table thead { display: none; }
-  .pp-table th, .pp-table td, .pp-table .pp-spine, .pp-table .pp-slot { display: block; position: static; width: auto; border-left: 0; border-right: 0; }
-  .pp-table td:not(.cur) { display: none; }
-  .pp-table tr { display: grid; grid-template-columns: 118px minmax(0, 1fr); border-bottom: 1px solid var(--line); }
-  .pp-table tr > th, .pp-table tr > td { border-bottom: 0; }
-  .pp-table .pp-spine { grid-column: 1 / -1; padding: 10px 14px; border-radius: 10px; margin-top: 20px; display: flex; gap: 8px; align-items: baseline; }
-  .pp-spine span { margin: 0; }
-  .pp-table .pp-slot { background: none; padding: 13px 10px 13px 2px; }
-  .pp-themes th { padding: 16px 12px; }
-  .pp-sub th { padding-left: 12px; }
-  .pp-plat td { height: auto; }
-  .pp-cell { min-height: 64px; }
+  .pp-scroll { gap: 18px; }
+  .pp-table, .pp-table thead, .pp-table tbody { display: block; width: 100%; }
+  .pp-table th, .pp-table td, .pp-table .pp-slot, .pp-table .pp-kind, .pp-table .pp-title { display: block; width: auto; border-left: 0; }
+  .pp-table tr { display: grid; grid-template-columns: 92px minmax(0, 1fr); }
+  .pp-table thead tr { grid-template-columns: minmax(0, 1fr) auto; background: #f3f3f3; border-bottom: 1px solid #cfcfcf; align-items: baseline; }
+  .pp-table thead th { border: 0; padding: 12px 16px; } .pp-table thead .pp-wk { padding-left: 0; border-left: 0; }
+  .pp-table td:not(.cur), .pp-table .pp-wk:not(.cur) { display: none; }
+  .pp-table .pp-wk span { display: none; }
+  .pp-table .pp-slot { grid-column: 1 / -1; padding: 13px 16px 10px; }
+  .pp-slot b, .pp-slot span { display: inline; } .pp-slot span { margin: 0 0 0 8px; }
+  .pp-table tbody + tbody tr:first-child > .pp-kind, .pp-table tbody + tbody tr:first-child > td { border-top: 0; }
+  .pp-table .pp-kind { padding: 12px 0 12px 16px; }
+  .pp-act, .pp-th-ai, .pp-cell { padding-left: 8px; padding-right: 16px; }
+  .pp-ai td { height: auto; } .pp-cell { min-height: 56px; }
   .pp-undated ul { columns: 1; }
-  .pp-rules dl div { grid-template-columns: 88px 1fr; }
+  .pp-rules dl { grid-template-columns: 1fr; gap: 10px; }
   .pd { padding: 18px 18px 22px; }
   .pd-acts .btn, .pd-alts .btn, .pd-acts select { min-height: 44px; }
 }

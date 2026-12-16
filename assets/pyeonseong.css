@@ -64,6 +64,32 @@ main.wrap, .topbar .wrap, .foot .wrap { max-width: 1440px; }   /* 표가 넓어 
 td > .pp-none { display: inline-block; }
 .pp-plat td > .pp-none { padding: 13px 14px; }
 
+/* 실제 편성 = 검정 태그 + 회색 칸(위), AI 추천 = 파란 태그 + 연한 파란 칸(아래) */
+.pp-src { display: inline-block; flex: none; font-size: 12px; font-weight: 700; line-height: 1.5; letter-spacing: -.01em; border-radius: 6px; padding: 1px 8px; white-space: nowrap; }
+.pp-src.real { background: var(--ink); color: #fff; }
+.pp-src.ai { background: var(--blue); color: #fff; }
+.pp-src.hand { background: #fff; color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue); }
+.pp-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font-size: 13px; color: var(--ink-soft); }
+.pp-key > span > span + span { margin-left: 6px; }
+.pp-table .pp-plat td, .pp-table .pp-themes td { padding: 0; background: #f4f7ff; }
+.pp-in { display: flex; flex-direction: column; align-items: flex-start; height: 100%; }
+.pp-act { width: 100%; padding: 11px 14px 12px; background: #ebebeb; }
+.pp-act b { display: block; margin-top: 4px; font-size: 15px; font-weight: 800; letter-spacing: -.025em; line-height: 1.38; }
+.pp-act.is-off b { font-weight: 600; color: #555; }
+.pp-same { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--blue); background: #fff; border-radius: 6px; padding: 1px 7px; }
+.pp-in > .pp-src { margin: 11px 14px 0; }
+.pp-in .pp-cell { flex: 1; height: auto; min-height: 70px; padding-top: 4px; }
+.pp-in .pp-cell:hover { background: #e6edff; }
+.pp-in .pp-cell.is-off { background: none; color: #555; align-items: flex-start; justify-content: flex-start; }
+.pp-plat .pp-tag { background: #fff; }
+.pp-plat .pp-in > .pp-none { padding: 4px 14px 13px; }
+.pp-th-ai { padding: 11px 14px 13px; }
+.pp-th-ai b { display: block; margin-top: 4px; font-size: 14.5px; font-weight: 600; letter-spacing: -.02em; line-height: 1.4; }
+.pp-theme .pp-act b { font-size: 20px; letter-spacing: -.04em; line-height: 1.28; }
+.pd-act { margin: 14px 0 0; padding: 11px 14px 12px; background: #ebebeb; border-radius: 10px; font-size: 15px; }
+.pd-act b { display: block; margin-top: 4px; }
+.pd-src { margin-top: 16px; }
+
 .pp-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
 .pp-undated, .pp-rules { margin-top: 44px; max-width: 860px; }
 .pp-undated h2, .pp-rules h2 { margin: 0 0 4px; font-size: 19px; font-weight: 800; letter-spacing: -.03em; }

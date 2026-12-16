@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
 <link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zh" />
 <link rel="stylesheet" href="assets/ux.css?v=20261216zm" />
-<link rel="stylesheet" href="assets/pyeonseong.css?v=20261216zn" />
+<link rel="stylesheet" href="assets/pyeonseong.css?v=20261216zs" />
 </head>
 <body>
 <header class="topbar">
@@ -27,12 +27,13 @@
 <main class="wrap">
   <div class="section-head">
     <h1>월 편성</h1>
-    <div class="meta">총점이 높은 작품부터 플랫폼에 맞는 자리에 넣었습니다. 칸을 누르면 이유를 보고 바꿀 수 있습니다 <span id="syncStatus" class="sync-status"></span></div>
+    <div class="meta">팀이 확정한 실제 편성과 AI 추천을 함께 봅니다. AI 추천을 누르면 이유를 보고 바꿀 수 있습니다 <span id="syncStatus" class="sync-status"></span></div>
   </div>
 
   <div class="month-tabs" id="monthTabs" role="group" aria-label="월 고르기"></div>
   <div class="pp-bar">
     <div class="quick" id="platTabs" role="group" aria-label="플랫폼 고르기"></div>
+    <p class="pp-key"><span><span class="pp-src real">실제 편성</span><span>팀이 확정</span></span><span><span class="pp-src ai">AI 추천</span><span>총점으로 자동 배정</span></span></p>
     <button type="button" class="linkbtn" id="resetBtn" hidden>이 달 바꾼 것 모두 되돌리기</button>
   </div>
   <div class="pp-weeks" id="weekTabs" role="group" aria-label="주 고르기"></div>
@@ -72,7 +73,8 @@
 <script src="past_data.js?v=20261216h"></script>
 <script src="assets/categories.js?v=20261216zh"></script>
 <script src="assets/evaluators.js?v=20261216zm"></script>
-<script src="assets/platform_plan.js?v=20261216zn"></script>
-<script src="assets/pyeonseong.js?v=20261216zn"></script>
+<script src="assets/actual_plan.js?v=20261216zr"></script>
+<script src="assets/platform_plan.js?v=20261216zq"></script>
+<script src="assets/pyeonseong.js?v=20261216zs"></script>
 </body>
 </html>

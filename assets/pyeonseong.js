@@ -190,7 +190,7 @@
   /* ---------- 공용 저장 (Supabase plan_overrides) ---------- */
   var SHARED = false, pending = 0;
   function planNote() {
-    document.getElementById("planNote").textContent = SHARED ? "바꾼 편성은 팀 모두의 화면에 함께 반영됩니다." : "직접 바꾼 내용은 지금 이 브라우저에만 저장됩니다.";
+    document.getElementById("planNote").textContent = (window.ACTUAL_PLAN ? "실제 편성은 팀 편성표를 " + openDisplay(window.ACTUAL_PLAN.asOf) + "에 옮긴 것입니다. 인스타그램은 확정 편성표가 없어 AI 추천만 보여 줍니다. " : "") + (SHARED ? "바꾼 편성은 팀 모두의 화면에 함께 반영됩니다." : "직접 바꾼 내용은 지금 이 브라우저에만 저장됩니다.");
   }
   function pullPlan() {   // 서버 값으로 맞춘다. 표가 아직 없거나 실패하면 쓰던 값을 그대로 둔다
     if (!SB || pending) return Promise.resolve(false);
@@ -263,6 +263,24 @@
     if (MONTHS.indexOf(ym) < 0) ym = MONTHS.indexOf(NOW_YM) >= 0 ? NOW_YM : MONTHS[0] || "";
   }
 
+  /* ---------- 실제 편성 (actual_plan.js) ---------- */
+  var ACTUAL = (window.ACTUAL_PLAN && window.ACTUAL_PLAN.weeks) || {};
+  function norm(s) { return String(s || "").replace(/[^0-9A-Za-z가-힣]/g, "").toLowerCase(); }
+  function sameAsActual(a, it) {   // AI 추천이 실제 편성과 같은 작품(또는 같은 인물의 작품)인지
+    if (!a || !it || it.분야 === "도서" || it.분야 === "음악") return false;
+    var cast = String(it.w.출연진 || "") + " " + String(it.w.감독 || "");
+    return (a.m || []).some(function (m) { return m.charAt(0) === "=" ? norm(it.name) === norm(m) : norm(it.name).indexOf(norm(m)) >= 0; }) ||
+      (a.p || []).some(function (p) { return cast.indexOf(p) >= 0; });
+  }
+  // 구분 태그: 검정 = 팀이 확정한 실제 편성, 파랑 = AI 추천(사람이 바꾼 칸은 "직접 고름")
+  var TAG_REAL = '<span class="pp-src real">실제 편성</span>', TAG_AI = '<span class="pp-src ai">AI 추천</span>', TAG_HAND = '<span class="pp-src hand">직접 고름</span>';
+  function aiTag(c) { return c && (c.manual || c.off) ? TAG_HAND : TAG_AI; }
+  function actualHTML(wk, slot, c) {
+    var a = (ACTUAL[wk.key] || {})[slot.id]; if (!a) return "";
+    return '<div class="pp-act' + (a.off ? " is-off" : "") + '">' + TAG_REAL + "<b>" + (a.off ? "휴방" : esc(a.t)) + "</b>" +
+      (c && c.it && sameAsActual(a, c.it) ? '<span class="pp-same">AI 추천과 같음</span>' : "") + "</div>";
+  }
+
   /* ---------- 표 ---------- */
   function cellHTML(wk, slot, c) {
     var key = wk.key + "|" + slot.id, label = wkLabel(wk) + " " + slot.name;
@@ -277,7 +295,7 @@
     return '<button type="button" class="pp-cell" data-k="' + key + '" aria-haspopup="dialog">' +
       '<span class="pp-name">' + esc(c.it.name) + "</span>" +
       '<span class="pp-meta"><b>' + fmt2(c.it.total) + "</b><span>" + esc(c.it.분야) + "</span><span>" + esc(openDisplay(String(c.it.date).slice(0, 10))) + "</span></span>" +
-      (c.manual ? '<span class="pp-tag hand">직접 고름</span>' : c.linked ? '<span class="pp-tag">메인 테마 이어 가기</span>' : "") + "</button>";
+      (c.linked && !c.manual ? '<span class="pp-tag">메인 테마 이어 가기</span>' : "") + "</button>";
   }
   function render() {
     if (!MONTHS.length) { gridEl.innerHTML = '<div class="empty">평가된 작품이 없습니다. 숏리스트 데이터를 먼저 만들어 주세요.</div>'; return; }
@@ -293,7 +311,8 @@
     h += '<tbody class="pp-themes">';
     [["theme", "메인 테마"], ["sub", "서브 테마"]].forEach(function (x) {
       h += '<tr class="pp-' + x[0] + '"><th scope="row" colspan="2">' + x[1] + "</th>" + weeks.map(function (w, i) {
-        var it = RES.plan[w.key][x[0]]; return '<td class="' + wc(i, w) + '">' + (it ? esc(it.name) : '<span class="pp-none">정해지지 않음</span>') + "</td>";
+        var it = RES.plan[w.key][x[0]], a = (ACTUAL[w.key] || {})[x[0]], ai = it ? esc(it.name) : '<span class="pp-none">정해지지 않음</span>';
+        return '<td class="' + wc(i, w) + '">' + (a ? '<div class="pp-act">' + TAG_REAL + "<b>" + esc(a) + "</b></div>" : "") + '<div class="pp-th-ai">' + TAG_AI + "<b>" + ai + "</b></div></td>";
       }).join("") + "</tr>";
     });
     h += "</tbody>";
@@ -304,7 +323,7 @@
       slots.forEach(function (s, n) {
         h += "<tr>" + (n ? "" : '<th scope="rowgroup" rowspan="' + slots.length + '" class="pp-spine"><b>' + esc(p.name) + "</b><span>" + esc(p.sub) + "</span></th>") +
           '<th scope="row" class="pp-slot"><b>' + esc(s.name) + "</b><span>" + esc(s.desc) + "</span>" + (s.when ? "<span>" + esc(s.when) + "</span>" : "") + "</th>" +
-          weeks.map(function (w, i) { return '<td class="' + wc(i, w) + '">' + cellHTML(w, s, RES.plan[w.key][s.id]) + "</td>"; }).join("") + "</tr>";
+          weeks.map(function (w, i) { var act = actualHTML(w, s, RES.plan[w.key][s.id]); return '<td class="' + wc(i, w) + '"><div class="pp-in">' + act + aiTag(RES.plan[w.key][s.id]) + cellHTML(w, s, RES.plan[w.key][s.id]) + "</div></td>"; }).join("") + "</tr>";
       });
       h += "</tbody>";
     });
@@ -335,8 +354,10 @@
       dlgBody.innerHTML = h; show(); return;
     }
     var it = c && c.it;
-    h += '<h2 id="cellTitle">' + (it ? esc(it.name) : c && c.off ? "쉬어 감" : "빈자리") + "</h2>";
-    if (it) {
+    var act = (ACTUAL[wk.key] || {})[slot.id];
+    if (act) h += '<p class="pd-act">' + TAG_REAL + "<b>" + (act.off ? "휴방" : esc(act.t)) + "</b></p>";
+    h += '<div class="pd-src">' + aiTag(c) + '</div><h2 id="cellTitle">' + (it ? esc(it.name) : c && c.off ? "쉬어 감" : "빈자리") + "</h2>";
+        if (it) {
       h += '<p class="pd-meta"><b>총점 ' + fmt2(it.total) + "</b><span>" + (it.r.human != null ? "평가자 평균 " + fmt2(it.r.human) + "</span><span>" : "") + "AI " + fmt2(it.r.ai) + "</span>" +
         "<span>" + esc(it.분야) + "</span><span>" + esc(openDisplay(it.date)) + "</span></p>";
       h += "<h3>이 자리에 넣은 이유</h3><ul class=\"pd-why\">" + (c.manual ? "<li>" + (OVER[key] && OVER[key].by ? esc(OVER[key].by) + " 님이 골라 넣음" : "직접 골라 넣음") + "</li>" : "") + (c.why || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + (!c.manual && !(c.why || []).length ? "<li>이 자리에 맞는 작품 중 총점이 가장 높음</li>" : "") + "</ul>";

@@ -11,7 +11,7 @@
 
   var PLATFORMS = [
     { id: "yt", name: "유튜브", sub: "LIFEPLUS TV",
-      rule: "오래 이야기할 수 있는 큰 작품과 배우·감독을 앞에 둡니다. 애니·게임은 라플위클리 딥다이브로 보냅니다." },
+      rule: "오래 이야기할 수 있는 큰 작품과 배우·감독을 앞에 둡니다. 주중에 공개한 작품은 다음 주 월요일 HOT&NEW에, 애니·게임·전시는 딥다이브에 넣습니다." },
     { id: "ig", name: "인스타그램", sub: "@lifeplus_h",
       rule: "사람과 마음에 관한 이야기, 지금 가 볼 수 있는 곳을 고릅니다. 지방 행사는 뺍니다." },
     { id: "app", name: "트라이브", sub: "앱",
@@ -20,8 +20,8 @@
 
   var SLOTS = [
     { id: "yt_talk",  p: "yt",  name: "라플위클리 TALK", when: "금 11시", desc: "3MC 주제 토크", min: 5, prefer: 6, carry: 8 },
-    { id: "yt_hot",   p: "yt",  name: "라플위클리 HOT&NEW", when: "월 5시", desc: "신작·화제작, 인터뷰" },
-    { id: "yt_deep",  p: "yt",  name: "라플위클리 딥다이브", when: "수 5시", desc: "애니·게임·아트의 과학" },
+    { id: "yt_hot",   p: "yt",  name: "라플위클리 HOT&NEW", when: "월 5시", desc: "신작·화제작, 인터뷰", monday: true },
+    { id: "yt_deep",  p: "yt",  name: "라플위클리 딥다이브", when: "수 5시", desc: "애니·게임·아트의 과학", carry: 4 },
     { id: "yt_art",   p: "yt",  name: "UNLOCK ART", when: "", desc: "전시 쇼츠·미드폼" },
     { id: "ig_inside", p: "ig", name: "콘텐츠 인사이드", when: "", desc: "작품·인물 뒷이야기" },
     { id: "ig_issue", p: "ig",  name: "핫이슈", when: "", desc: "공연·행사 소식" },
@@ -43,7 +43,7 @@
   var KIDS = /키즈|유아|어린이|뽀로로|아기상어|브레드이발소|짱구|앵그리버드|하츄핑|핑크퐁|옥토넛|가족 애니|애니메이션\/가족|애니메이션, 가족/;
   var CONCERT_FILM = /LIVE VIEWING|라이브 ?뷰잉|공연 ?실황|콘서트 실황|인 시네마/i;
   var MIND = /심리|성격|감정|관계|불안|외로|고독|우정|사랑|이별|가족|죽음|상실|위로|행복|성장|자존|마음/;
-  var SCI = /SF|과학|우주|인공지능|로봇|공룡|화석|외계|미래|양자|뇌과학|(^|[^A-Za-z])AI([^A-Za-z]|$)/;
+  var SCI = /SF|과학|우주|인공지능|로봇|공룡|화석|외계|미래|양자|좀비|감염|바이러스|크리처|괴수|뇌과학|(^|[^A-Za-z])AI([^A-Za-z]|$)/;
   var SERIES = /시즌 ?\d|파트|[:：]|속편|후속|시리즈|프랜차이즈|리메이크|\d$/;
 
   function s(v) { return v == null ? "" : String(v); }
@@ -61,7 +61,7 @@
       ani: type === "애니메이션" || type === "만화" || /애니/.test(genre),
       game: type === "e스포츠" || it.분야 === "게임" || /게임/.test(genre),
       sci: SCI.test(genre + " " + it.name) || (it.분야 === "전시" && SCI.test(story)) || type === "과학",
-      mind: MIND.test(story + " " + it.name),
+      mind: ((story + " " + it.name).match(MIND) || [""])[0],
       series: SERIES.test(it.name),
       local: /[–—-]\s*(부산|대구|대전|광주|울산|세종|제주|전주|창원|천안|청주)/.test(it.name) || (!CAPITAL.test(where) && LOCAL.test(where)),
       concertFilm: CONCERT_FILM.test([it.name, genre, s(w.세부유형)].join(" ")),
@@ -87,7 +87,7 @@
       if (t.cat === "도서") { if (!/소설|에세이|인문|과학/.test(t.type)) return null; if (t.total < 6) return null; add(t.total < 7 ? -1 : -0.5, "책을 주제로 한 회차"); }
       if (t.buzz >= 8 && t.reach >= 7) add(1, "화제성과 영향성이 모두 높아 한 시간 토크를 끌고 갈 수 있음");
       if (t.series) add(0.3, "앞선 작품까지 묶어 이야기할 수 있음");
-      if (t.mind) add(0.2, "주제 토크로 넓히기 좋은 소재");
+      if (t.mind) add(0.2, "주제 키워드로 '" + t.mind + "'을(를) 잡을 수 있음");
     } else if (slotId === "yt_hot") {
       if (!(screen || t.musical || t.cat === "전시") || t.kids || t.local) return null;
       if (screen) add(0.5, "매주 신작을 소개하는 자리와 맞음");
@@ -103,7 +103,7 @@
       else if (t.game) add(1, "게임은 딥다이브에서 자주 다룬 소재");
       else if (screen && t.sci) add(0.7, "과학으로 풀어낼 설정이 있음");
       else if (t.cat === "전시" && t.sci) add(0.8, "과학과 이어지는 전시");
-      else if (t.cat === "전시") add(0.2, "전시를 과학으로 해설한 회차가 있었음");
+      else if (t.cat === "전시") add(0.5, "전시는 애니 다음으로 딥다이브에서 자주 다룸");
       else if (t.type === "과학") add(0.2, "과학 신간");
       else return null;
     } else if (slotId === "yt_art") {
@@ -135,9 +135,9 @@
       if (t.korean) add(0.3, "국내 배우 필모그래피를 가장 많이 다룸");
     } else if (slotId === "app_spot") {
       if (t.kids || t.type === "예능") return null;
-      if (t.cat === "영화") add(0.5, "칼럼은 개봉작이 중심");
-      else if (t.cat === "OTT·드라마") add(0.2, "공개 시리즈");
-      else if (t.cat === "도서" && /소설|에세이|인문|예술|만화/.test(t.type)) add(0.2, "읽는 독자와 맞음");
+      if (t.cat === "영화") add(0.8, "칼럼은 개봉작이 중심");
+      else if (t.cat === "OTT·드라마") add(-0.3, "시리즈 칼럼은 가끔만 다룸");
+      else if (t.cat === "도서" && /만화/.test(t.type + t.genre)) add(0.2, "만화 칼럼을 꾸준히 실어 옴");   // 그 밖의 책은 신작 칼럼으로 다룬 적이 없다
       else return null;
       if (t.uniq >= 6) add(0.5, "독창성이 높아 해석할 거리가 있음");
     } else if (slotId === "app_new") {
@@ -187,7 +187,13 @@
       if (c.it.total == null) return null;
       var f = fit(slotId, c.it.t); if (!f) return null;
       var why = f.why.slice(); if (c.late) why.push(c.late > CARRY ? c.late + "주 전 작품이지만 TALK는 신작이 아니어도 주제로 다룰 수 있음" : c.late + "주 전에 시작했지만 빈자리를 채울 만큼 점수가 높음");
-      return { it: c.it, late: c.late, bonus: f.bonus, score: Math.round((c.it.total + f.bonus - lateCost(c.late)) * 100) / 100, why: why };
+      var cost = lateCost(c.late), pre = false;
+      if (BY[slotId].monday && dayOf(c.it.date).getDay() !== 1) {   // 월요일 자리: 주중 공개작은 다음 주 월요일이 제때다
+        if (c.late === 0) { pre = true; cost = 0.6; why.push("공개 전에 먼저 소개"); }
+        else { cost = (c.late - 1) * CARRY_COST; if (c.late === 1) { why.pop(); why.push("지난주 공개작을 다음 월요일에 바로 이어 다룸"); } }
+      }
+      if (slotId === "yt_deep" && c.late === 0 && c.it.t.buzz >= 8 && (c.it.분야 === "영화" || c.it.분야 === "OTT·드라마") && !c.it.t.ani) pre = true;   // 대작은 HOT&NEW·TALK 먼저, 딥다이브는 그 뒤에
+      return { it: c.it, late: c.late, pre: pre, bonus: f.bonus, score: Math.round((c.it.total + f.bonus - cost) * 100) / 100, why: why };
     }
     function order(a, b) { return b.score - a.score || b.it.total - a.it.total || a.it.name.localeCompare(b.it.name, "ko"); }
     function ranked(wk, slotId) {
@@ -203,53 +209,41 @@
         var f = fit(sl.id, it.t) || { bonus: 0, why: [] };
         cells[sl.id] = { it: it, bonus: f.bonus, score: Math.round((n(it.total) + f.bonus) * 100) / 100, why: f.why, manual: true };
       });
-      // 메인 테마 = 그 주에 시작해 유튜브에 넣을 수 있는 작품 중 총점 1위
-      var theme = ["yt_talk", "yt_hot"].reduce(function (best, id) {
-        var c = cells[id];
-        if (c && c.it && c.manual) return !best || (id === "yt_talk") ? c.it : best;
-        return best;
-      }, null);
-      if (!theme) {
-        var tops = [];
-        ["yt_talk", "yt_hot"].forEach(function (id) { tops = tops.concat(ranked(wk, id).filter(function (r) { return !r.late && !used[same(r.it.name)] && r.it.분야 !== "도서"; })); });
-        function big(r) { return r.it.total - (r.it.분야 === "전시" ? 0.5 : 0); }   // 전시는 영상 작품과 비슷하면 양보
-        tops.sort(function (a, b) { return big(b) - big(a) || b.score - a.score; });
-        theme = tops[0] ? tops[0].it : null;
-      }
-      var pairs = [];
-      SLOTS.forEach(function (sl) {
-        if (cells[sl.id] || sl.list) return;
-        ranked(wk, sl.id).forEach(function (r) { if (r.late <= CARRY && r.score >= (sl.prefer || 0)) pairs.push({ slot: sl.id, r: r }); });
+    });
+    function free(r) { return !used[same(r.it.name)]; }
+    function fill(wk, ids) {   // 이 주의 ids 자리를 점수 높은 조합부터 채운다
+      var cells = plan[wk.key], pairs = [];
+      ids.forEach(function (id) {
+        var sl = BY[id]; if (cells[id] || sl.list) return;
+        ranked(wk, id).forEach(function (r) { if (r.late <= CARRY && r.score >= (sl.prefer || 0) && !r.pre) pairs.push({ slot: id, r: r }); });
       });
       pairs.sort(function (a, b) { return order(a.r, b.r); });
+      pairs.forEach(function (p) {
+        if (cells[p.slot] || !free(p.r)) return;
+        cells[p.slot] = p.r; used[same(p.r.it.name)] = wk.key + "|" + p.slot;
+      });
+      ids.forEach(function (id) {   // 비면 더 넓혀 찾는다: TALK·딥다이브는 지난 작품, HOT&NEW 는 그 주 공개 예정작
+        if (!(BY[id].carry || BY[id].monday) || cells[id]) return;
+        var r = ranked(wk, id).filter(free)[0];
+        if (r) { cells[id] = r; used[same(r.it.name)] = wk.key + "|" + id; }
+      });
+    }
+    // 1) 라플위클리 세 자리를 모든 주에서 먼저 정한다(실제 편성도 유튜브 주제가 먼저 서고 앱이 따라간다)
+    var LEAD = ["yt_talk", "yt_hot", "yt_deep"];
+    weeks.forEach(function (wk) { fill(wk, LEAD); });
+    // 2) 메인 테마를 정하고 나머지 자리를 채운다
+    weeks.forEach(function (wk) {
+      var cells = plan[wk.key], lead = LEAD.map(function (id) { return cells[id]; }).filter(function (c) { return c && c.it; });
+      function weight(c) { return n(c.it.total) + (c.manual ? 100 : 0) - (c === cells.yt_deep ? 1 : 0) - (c.it.분야 === "도서" ? 1 : 0) - (c.it.분야 === "전시" ? 0.5 : 0); }
+      lead.sort(function (a, b) { return weight(b) - weight(a); });
+      var theme = lead[0] ? lead[0].it : null;
+      cells.theme = theme; cells.sub = lead[1] ? lead[1].it : null;
       if (theme && !cells.app_trend) {   // 메인 테마만 앱 필모그래피로 한 번 더
         var tr = rate("app_trend", { it: theme, late: 0 });
         if (tr) { tr.linked = true; tr.why = ["이번 주 메인 테마를 앱으로 이어 감"].concat(tr.why); cells.app_trend = tr; }
       }
-      function place() {
-        pairs.forEach(function (p) {
-          if (cells[p.slot] || used[same(p.r.it.name)]) return;
-          if (p.slot === "app_spot" && theme && p.r.it === theme) return;   // 메인 테마는 유튜브 자리로
-          cells[p.slot] = p.r; used[same(p.r.it.name)] = wk.key + "|" + p.slot;
-        });
-      }
-      place();
-      // TALK는 매주 채운다: 같은 주 다른 자리(HOT&NEW 제외)의 작품을 먼저 데려오고, 없으면 최근 8주 안에서 아직 안 쓴 작품
-      if (!cells.yt_talk) {
-        var pick = ranked(wk, "yt_talk").filter(function (x) {
-          var u = used[same(x.it.name)]; if (!u) return true;
-          var id = u.split("|")[1]; return u.split("|")[0] === wk.key && id !== "yt_hot" && cells[id] && !cells[id].manual;
-        })[0];
-        if (pick) {
-          var from = used[same(pick.it.name)]; if (from) delete cells[from.split("|")[1]];
-          cells.yt_talk = pick; used[same(pick.it.name)] = wk.key + "|yt_talk";
-          if (from) place();   // 데려온 자리를 다시 채운다
-        }
-      }
+      fill(wk, SLOTS.map(function (s) { return s.id; }).filter(function (id) { return LEAD.indexOf(id) < 0; }));
       if (!cells.app_new) cells.app_new = { list: (pool[wk.key] || []).map(function (it) { return rate("app_new", { it: it, late: 0 }); }).filter(Boolean).sort(order).slice(0, BY.app_new.list) };
-      var sub = ["yt_talk", "yt_hot", "yt_deep"].map(function (id) { return cells[id]; })
-        .filter(function (c) { return c && c.it && c.it !== theme; }).sort(function (a, b) { return b.it.total - a.it.total; })[0];
-      cells.theme = theme; cells.sub = sub ? sub.it : null;
     });
     return { plan: plan, used: used, byName: byName, ranked: ranked, same: same };
   }

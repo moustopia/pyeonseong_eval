@@ -49,7 +49,7 @@
         if (res.error) {
           console.warn("[suggestions] 테이블 접근 실패 → 로컬 전용:", res.error.message);
           mode = "local"; ITEMS = loadLocal();
-          setSync("로컬 전용 · 공유 테이블 미설정", "err");
+          setSync("공용 저장소에 연결되지 않아 이 컴퓨터에만 저장됩니다", "err");
         } else {
           mode = "remote"; ITEMS = res.data || [];
           setSync("동기화됨 " + hhmm(), "ok");
@@ -61,7 +61,7 @@
       });
     } else {
       mode = "local"; ITEMS = loadLocal();
-      setSync("로컬 전용 · Supabase 미설정"); cb && cb();
+      setSync("연습용 화면이라 이 컴퓨터에만 저장됩니다"); cb && cb();
     }
   }
 

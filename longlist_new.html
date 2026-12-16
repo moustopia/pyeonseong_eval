@@ -3,20 +3,20 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>신규 작품 롱리스트 — 편성회의 Agent</title>
+<title>롱리스트 — 편성회의 Agent</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216d" />
-<link rel="stylesheet" href="assets/longlist_new.css?v=20261216d" />
+<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216y" />
+<link rel="stylesheet" href="assets/longlist_new.css?v=20261216y" />
+<link rel="stylesheet" href="assets/ux.css?v=20261216y" />
 </head>
 <body>
 <header class="topbar">
   <div class="wrap inner">
     <a class="brand" href="index.html">편성회의 <span class="dot">Agent</span></a>
     <nav class="nav">
-      <a href="longlist_new.html" data-page="longlist_new.html">신규 롱리스트</a>
-      <a href="index.html" data-page="index.html">평가 확인</a>
+      <a href="longlist_new.html" data-page="longlist_new.html">롱리스트</a>
+      <a href="index.html" data-page="index.html">숏리스트</a>
       <a href="pyeonseong.html" data-page="pyeonseong.html">월 편성</a>
       <a href="geonui.html" data-page="geonui.html">실무자 건의</a>
     </nav>
@@ -25,60 +25,69 @@
 
 <main class="wrap">
   <div class="section-head">
-    <h1>신규 작품 롱리스트</h1>
+    <h1>롱리스트</h1>
     <div class="meta" id="meta"></div>
   </div>
 
-  <p class="nl-note">
-    수집 마스터를 <b>공개일 4–13주 윈도우</b>로 추린 뒤 검증반영(영상·공연·전시·스포츠·도서·빅이벤트)의
-    신규분을 더한 <b>평가 전 작품 후보</b>입니다. 평가 점수는 싣지 않습니다.
-  </p>
+  <p class="nl-note">모은 작품을 총점이 높은 순으로 보여 줍니다. 아직 평가 전인 작품은 맨 뒤에 있습니다.</p>
+
+  <!-- 평가자 로그인 바 (숏리스트로 올릴 때 누가 올렸는지 기록) -->
+  <div class="authbar" id="authbar">
+    <span class="auth-dot" id="authDot"></span>
+    <span id="authStatus"></span>
+    <button class="btn" id="authBtn" type="button">평가자 로그인</button>
+  </div>
 
   <!-- 그룹 전환 탭 -->
   <div class="cat-tabs" id="grpTabs"></div>
 
+  <!-- 시기: 앞으로 공개 / 지난 달 -->
+  <div class="periods" id="periods" role="group" aria-label="시기"></div>
+
+  <!-- 빠른 보기 -->
+  <div class="quick" id="quickViews" role="group" aria-label="빠른 보기"></div>
+
   <!-- 상단 필터 바 (다중 선택) -->
-  <div class="filterbar">
-    <div class="fgroup"><label>출처</label>
+  <div class="filterbar" id="filterbar">
+    <input type="search" id="f-q" placeholder="제목, 출연, 줄거리 검색" aria-label="검색" autocomplete="off" />
+    <select id="f-sort" aria-label="정렬">
+      <option value="점수">총점 높은 순</option>
+      <option value="정렬일">공개일 빠른 순</option>
+      <option value="제목">이름순</option>
+    </select>
+    <button type="button" class="btn ghost filter-btn" id="filterBtn" aria-expanded="false" aria-controls="filterFields">필터 <span id="filterN"></span></button>
+    <div class="filter-fields" id="filterFields">
+    <div class="fgroup"><span class="flabel">출처</span>
       <div class="ms" id="ms-src">
         <button type="button" class="ms-btn" id="ms-src-btn" aria-haspopup="true" aria-expanded="false">전체</button>
         <div class="ms-panel" id="ms-src-panel" hidden></div>
       </div>
     </div>
-    <div class="fgroup"><label>카테고리</label>
+    <div class="fgroup"><span class="flabel">세부</span>
       <div class="ms" id="ms-cat">
         <button type="button" class="ms-btn" id="ms-cat-btn" aria-haspopup="true" aria-expanded="false">전체</button>
         <div class="ms-panel" id="ms-cat-panel" hidden></div>
       </div>
     </div>
-    <div class="fgroup"><label>국가·지역</label>
+    <div class="fgroup"><span class="flabel">국가·지역</span>
       <div class="ms" id="ms-nat">
         <button type="button" class="ms-btn" id="ms-nat-btn" aria-haspopup="true" aria-expanded="false">전체</button>
         <div class="ms-panel" id="ms-nat-panel" hidden></div>
       </div>
     </div>
-    <div class="fgroup"><label>공개월</label>
+    <div class="fgroup"><span class="flabel">공개월</span>
       <div class="ms" id="ms-month">
         <button type="button" class="ms-btn" id="ms-month-btn" aria-haspopup="true" aria-expanded="false">전체</button>
         <div class="ms-panel" id="ms-month-panel" hidden></div>
       </div>
     </div>
-    <div class="fgroup nl-search"><label>검색</label>
-      <input type="search" id="f-q" placeholder="제목·출연·제작·줄거리·해시태그" autocomplete="off" />
-    </div>
-    <div class="spacer"></div>
-    <div class="actions">
-      <span class="count" id="count"></span>
-      <button class="btn ghost" id="resetBtn" type="button">초기화</button>
-      <button class="btn" id="exportBtn" type="button">CSV 내보내기</button>
     </div>
   </div>
 
-  <!-- 평가자 로그인 바 (숏리스트로 올릴 때 누가 올렸는지 기록) -->
-  <div class="authbar" id="authbar">
-    <span class="auth-dot" id="authDot"></span>
-    <span id="authStatus">로그인되지 않음 · 읽기 전용</span>
-    <button class="btn ghost" id="authBtn" type="button" style="margin-left:auto">평가자 로그인</button>
+  <div class="list-head">
+    <span class="count" id="count" aria-live="polite"></span>
+    <button class="linkbtn" id="resetBtn" type="button" hidden>조건 모두 지우기</button>
+    <button class="linkbtn" id="exportBtn" type="button">이 목록 엑셀(CSV)로 저장</button>
   </div>
 
   <!-- 평가 숏리스트 올리기 바 (다중 선택 후 일괄 등록) -->
@@ -87,23 +96,24 @@
     <span class="pb-status" id="pbStatus"></span>
     <div class="pb-actions">
       <button class="btn ghost" id="selClearBtn" type="button">선택 해제</button>
-      <button class="btn" id="promoteBtn" type="button" disabled>평가 숏리스트로 올리기 ↗</button>
+      <button class="btn" id="promoteBtn" type="button" disabled>숏리스트로 올리기</button>
     </div>
   </div>
 
   <div class="lle-wrap">
     <table class="long">
       <colgroup>
-        <col class="c-sel" /><col class="c-no" /><col class="c-grp" /><col class="c-cat" /><col class="c-title" />
+        <col class="c-sel" /><col class="c-no" /><col class="c-grp" /><col class="c-cat" /><col class="c-title" /><col class="c-score" />
         <col class="c-nat" /><col class="c-date" /><col class="c-genre" /><col class="c-src" />
       </colgroup>
       <thead>
         <tr class="col-row">
-          <th class="c-sel"><input type="checkbox" id="selAll" title="현재 페이지 전체 선택" /></th>
+          <th class="c-sel"><input type="checkbox" id="selAll" aria-label="이 쪽 작품 모두 선택" title="이 쪽 작품 모두 선택" /></th>
           <th class="c-no">#</th>
-          <th class="c-grp">그룹</th>
-          <th class="c-cat">카테고리</th>
+          <th class="c-grp">카테고리</th>
+          <th class="c-cat">세부</th>
           <th class="c-title sortable" data-sort="제목">제목 <span class="arw" data-arw="제목"></span></th>
+          <th class="c-score sortable" data-sort="점수">총점 <span class="arw" data-arw="점수"></span></th>
           <th class="c-nat">국가·지역</th>
           <th class="c-date sortable" data-sort="정렬일">공개·개막 <span class="arw" data-arw="정렬일"></span></th>
           <th class="c-genre">장르·유형</th>
@@ -116,12 +126,10 @@
 
   <div class="nl-foot">
     <div class="nl-pager" id="pager"></div>
-    <p class="lle-hint">
-      행을 클릭하면 줄거리·출연·제작·해시태그·링크가 펼쳐집니다. <span class="dot-sep"></span>
-      작품명 옆 <b class="new-badge">신규</b> 는 직전 배포에 없던 새 항목입니다. 출처의 <b>웹 검색</b> 은 발굴–평가–검증을 거친 보강 후보입니다. <span class="dot-sep"></span>
-      공개일이 지난 항목은 자동으로 숨겨집니다. <span class="dot-sep"></span>
-      제목·공개일 헤더로 정렬, 현재 결과는 CSV로 내보낼 수 있습니다.
-    </p>
+    <div class="lle-hint">
+      <p>작품을 누르면 줄거리, 출연, 링크가 펼쳐집니다.</p>
+      <p>신규는 지난 배포에 없던 작품입니다. 공개일이 지난 작품은 위의 시기에서 달을 골라 볼 수 있습니다.</p>
+    </div>
   </div>
   <div class="empty" id="empty" style="display:none">조건에 맞는 작품이 없습니다.</div>
 </main>
@@ -145,9 +153,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=20261216d"></script>
+<script src="longlist_data.js?v=20261216f"></script>
 <script src="longlist_new_data.js?v=20261216f"></script>
 <script src="assets/common.js?v=20260713a"></script>
-<script src="assets/evaluators.js?v=20261216d"></script>
-<script src="assets/longlist_new.js?v=20261216d"></script>
+<script src="assets/categories.js?v=20261216y"></script>
+<script src="assets/evaluators.js?v=20261216y"></script>
+<script src="assets/scores.js?v=20261216y"></script>
+<script src="assets/longlist_new.js?v=20261216y"></script>
 </body>
 </html>

@@ -15,19 +15,47 @@
   var CFG = window.LLE_CONFIG || {};
   var DATA = window.LONGLIST || { works: [], groups: [], summary: {}, generated_at: "", base: "", window: {} };
   var WORKS = DATA.works || [];
-  var PAGE_SIZE = 100;
+  var PAGE_SIZE = 50;
 
   // 다중선택 상태 — 빈 Set = 전체
   var srcSet = new Set(), catSet = new Set(), natSet = new Set(), monthSet = new Set();
-  var state = { group: "전체", q: "", sortKey: "", sortDir: 1, page: 1, open: {} };
+  var state = { group: "전체", q: "", sortKey: "점수", sortDir: 1, page: 1, open: {}, view: "all", period: "" };
 
-  // 평가 숏리스트 올리기 상태
+  // 숏리스트 올리기 상태
   var selSet = new Set();          // 선택된 작품(번호)
   var promotedSet = new Set();     // 이미 Supabase shortlist 에 올라간 작품(제목)
   var promotedBy = {};             // 제목 → 올린 사람 표시명
   var ER = window.EvalRoles;
   var WORK_BY_ID = {};             // 번호 → work
-  WORKS.forEach(function (w) { WORK_BY_ID[w.번호] = w; });
+  var GROUPS = window.EvalCats.LIST.slice();   // 편성 카테고리 탭 순서(8개 + 그 밖에 있으면 뒤에)
+  var CURRENT = WORKS, SC = window.EvalScores;
+  function register(list) {
+    list.forEach(function (w) {
+      WORK_BY_ID[w.번호] = w;
+      w._cat = window.EvalCats.of(w, w.구분);
+      if (GROUPS.indexOf(w._cat) < 0) GROUPS.push(w._cat);
+    });
+  }
+  function rescore(list) { list.forEach(function (w) { w._score = SC.total(w); }); }
+  register(WORKS);
+  SC.add(window.LONGLIST_DATASETS); SC.loadLocal(); rescore(WORKS);
+
+  // 시기 전환: "" = 앞으로 공개, "2026-11" = 그 달에 이미 공개된 작품
+  function setPeriod(ym) {
+    function go(list) {
+      WORKS = list; state.period = ym; state.page = 1; state.open = {}; selSet.clear();
+      monthSet.clear(); if (ym) { state.view = state.view === "new" ? "all" : state.view; }
+      rebuildFilterOptions(); renderTabs(); render();
+    }
+    if (!ym) return go(CURRENT);
+    document.getElementById("count").textContent = "불러오는 중…";
+    Promise.all([window.EvalPast.load("past_longlist.js"), window.EvalPast.load("past_data.js")]).then(function () {
+      if (!window.PAST_LONGLIST._ready) {
+        register(window.PAST_LONGLIST); SC.add(window.PAST_DATASETS); rescore(window.PAST_LONGLIST); window.PAST_LONGLIST._ready = true;
+      }
+      go(window.PAST_LONGLIST.filter(function (w) { return w.공개월 === ym; }));
+    }).catch(function () { render(); document.getElementById("count").textContent = "지난 작품을 불러오지 못했습니다. 새로고침해 주세요."; });
+  }
 
   /* ---------- Supabase (평가 페이지와 동일 설정 공유) ---------- */
   var SB = null, sbEnabled = false;
@@ -56,7 +84,7 @@
   function toEvalWork(w) {
     var cat = evalCategory(w.구분);
     var base = {
-      콘텐츠명: (w.제목 || "").trim(),
+      콘텐츠명: (w.제목 || "").trim(), 편성카테고리: w._cat,
       국가: w.국가 || "", 장르: w.장르 || "", 공개일: w.공개일 || "",
       해시태그: w.해시태그 || "", URL: w.URL || "", 출처: w.출처 || "",
       _promoted: true, _promoted_src: w.출처 || ""
@@ -91,18 +119,42 @@
     arr.forEach(function (v) { v = (v || "").trim(); if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
     return out.sort(function (a, b) { return a.localeCompare(b, "ko"); });
   }
-  function natKey(v) { return (v || "").trim(); }
 
   /* ---------- 필터/정렬 ---------- */
   function groupPool() {
-    return state.group === "전체" ? WORKS : WORKS.filter(function (w) { return w.구분 === state.group; });
+    return state.group === "전체" ? WORKS : WORKS.filter(function (w) { return w._cat === state.group; });
   }
-  function applyFilters() {
+  // 빠른 보기
+  var VIEWS = [
+    { key: "all", label: "모두", test: function () { return true; } },
+    { key: "new", label: "이번에 새로 들어온 것", test: function (w) { return w._diff === "new"; } },
+    { key: "none", label: "아직 평가 전", test: function (w) { return w._score == null; } },
+    { key: "web", label: "웹 검색으로 찾은 것", test: function (w) { return sourceOf(w) === "웹 검색"; } },
+    { key: "up", label: "숏리스트에 올린 것", test: function (w) { return promotedSet.has((w.제목 || "").trim()); } }
+  ];
+  function viewTest() { return VIEWS.filter(function (v) { return v.key === state.view; })[0].test; }
+  function renderViews() {
+    var base = applyFilters(true);
+    document.getElementById("periods").innerHTML = window.EvalPast.chipsHTML(state.period);
+    document.getElementById("quickViews").innerHTML = VIEWS.map(function (v) {
+      if (state.period && v.key === "new") return "";
+      var on = state.view === v.key;
+      return '<button type="button" class="qv' + (on ? " on" : "") + '" data-view="' + v.key + '" aria-pressed="' + on + '">' + v.label +
+        ' <span class="qv-n">' + base.filter(v.test).length.toLocaleString("ko") + "</span></button>";
+    }).join("");
+    var n = srcSet.size + catSet.size + natSet.size + monthSet.size;
+    document.getElementById("filterN").textContent = n || "";
+    document.getElementById("resetBtn").hidden = !(n || state.q || state.view !== "all");
+    document.getElementById("f-sort").value = state.sortKey;
+  }
+  function applyFilters(anyView) {
+    var inView = anyView === true ? null : viewTest();
     var q = state.q.trim().toLowerCase();
     var out = groupPool().filter(function (w) {
-      if (srcSet.size && !srcSet.has(w.출처구분)) return false;
+      if (inView && !inView(w)) return false;
+      if (srcSet.size && !srcSet.has(sourceOf(w))) return false;
       if (catSet.size && !catSet.has(w.카테고리)) return false;
-      if (natSet.size && !natSet.has(natKey(w.국가))) return false;
+      if (natSet.size && !window.EvalPlaces.matches(w, natSet)) return false;
       if (monthSet.size && !monthSet.has(w.공개월)) return false;
       if (q) {
         var hay = (w.제목 + " " + w.출연 + " " + w.감독 + " " + w.줄거리 + " " + w.장르 + " " + (w.해시태그 || "")).toLowerCase();
@@ -113,6 +165,11 @@
     if (state.sortKey) {
       var k = state.sortKey, dir = state.sortDir;
       out = out.slice().sort(function (a, b) {
+        if (k === "점수") {   // 높은 순. 평가 전은 항상 뒤로, 점수가 같으면 공개일 빠른 순
+          if (a._score == null || b._score == null) { if (a._score !== b._score) return a._score == null ? 1 : -1; }
+          else if (a._score !== b._score) return (b._score - a._score) * dir;
+          return (a.정렬일 || "9") < (b.정렬일 || "9") ? -1 : (a.정렬일 || "9") > (b.정렬일 || "9") ? 1 : a.번호 - b.번호;
+        }
         var av = a[k] || "", bv = b[k] || "";
         var c = k === "정렬일" ? (av < bv ? -1 : av > bv ? 1 : 0) : String(av).localeCompare(String(bv), "ko");
         return c * dir;
@@ -121,9 +178,16 @@
     return out;
   }
 
-  // 출처 표시 라벨(필터/태그) — 필터 매칭 값(출처구분)은 그대로 두고 보이는 글자만 정정한다.
-  var SRC_LABEL = { "수집": "API 및 크롤링", "추가(검증반영)": "웹 검색" };
-  function srcLabel(v) { return SRC_LABEL[v] || v; }
+  // 출처 4가지(소재 수집 구조: API · 크롤링 · 보도자료 + 발굴 단계의 웹 검색). 데이터의 출처·출처구분 값은 바꾸지 않는다.
+  //  보도자료는 수집이 시작되면 출처 또는 출처구분에 "보도자료"가 들어온다. 그 전에는 0개로 보인다.
+  var SOURCES = ["API", "크롤링", "보도자료", "웹 검색"];
+  var API_SRC = /국립중앙도서관|KOPIS|KOBIS|TMDB|KMDb|Steam|서울 열린데이터|^culture_/;
+  function sourceOf(w) {
+    var src = String(w.출처 || "");
+    if (/보도자료/.test(src + " " + (w.출처구분 || ""))) return "보도자료";
+    if (w.출처구분 !== "수집") return "웹 검색";
+    return API_SRC.test(src) ? "API" : "크롤링";   // 크롤링: 네이버·넷플릭스·티빙·디즈니+·알라딘 웹
+  }
 
   /* ---------- 다중선택 (.ms — 평가 페이지와 동일 UX) ---------- */
   function buildPanel(panelId, values, labelFn) {
@@ -135,9 +199,9 @@
   // 현재 그룹 풀 기준으로 옵션 재구성(선택값 중 풀에 남은 것만 유지)
   function rebuildFilterOptions() {
     var pool = groupPool();
-    buildPanel("ms-src-panel", uniqSorted(pool.map(function (w) { return w.출처구분; })), srcLabel);
+    buildPanel("ms-src-panel", SOURCES, function (v) { return v + " " + pool.filter(function (w) { return sourceOf(w) === v; }).length.toLocaleString("ko"); });
     buildPanel("ms-cat-panel", uniqSorted(pool.map(function (w) { return w.카테고리; })));
-    buildPanel("ms-nat-panel", uniqSorted(pool.map(function (w) { return natKey(w.국가); })));
+    document.getElementById("ms-nat-panel").innerHTML = window.EvalPlaces.optionsHTML(pool);
     buildPanel("ms-month-panel", uniqSorted(pool.map(function (w) { return w.공개월; })));
     pruneToPanel("ms-src-panel", srcSet); pruneToPanel("ms-cat-panel", catSet);
     pruneToPanel("ms-nat-panel", natSet); pruneToPanel("ms-month-panel", monthSet);
@@ -164,7 +228,8 @@
     var btn = document.getElementById(boxId + "-btn");
     var panel = document.getElementById(boxId + "-panel");
     function open(o) { panel.hidden = !o; btn.setAttribute("aria-expanded", o ? "true" : "false"); }
-    btn.addEventListener("click", function (e) { e.stopPropagation(); open(panel.hidden); });
+    btn.addEventListener("click", function () { open(panel.hidden); });   // 클릭을 막지 않아야 다른 메뉴가 닫힌다
+    box.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) { open(false); btn.focus(); } });
     panel.addEventListener("change", function (e) {
       var c = e.target; if (!c || c.type !== "checkbox") return;
       if (c.checked) set.add(c.value); else set.delete(c.value);
@@ -176,7 +241,7 @@
   /* ---------- 그룹 탭 (.cat-tab — 다른 페이지와 동일) ---------- */
   function renderTabs() {
     var tabs = document.getElementById("grpTabs");
-    var groups = DATA.groups || [];
+    var groups = GROUPS.map(function (g) { return { key: g, count: WORKS.filter(function (w) { return w._cat === g; }).length }; });
     var html = '<button type="button" class="cat-tab' + (state.group === "전체" ? " active" : "") +
       '" data-g="전체">전체 <span class="cat-n">' + WORKS.length + "</span></button>";
     groups.forEach(function (g) {
@@ -225,7 +290,7 @@
   function renderSortArrows() {
     [].slice.call(document.querySelectorAll("[data-arw]")).forEach(function (el) {
       var k = el.getAttribute("data-arw");
-      el.textContent = state.sortKey === k ? (state.sortDir === 1 ? "▲" : "▼") : "";
+      el.textContent = state.sortKey === k ? ((state.sortDir === 1) === (k !== "점수") ? "▲" : "▼") : "";
     });
   }
 
@@ -239,35 +304,39 @@
     var slice = filtered.slice(start, start + PAGE_SIZE);
 
     var tbody = document.getElementById("rows");
-    document.getElementById("empty").style.display = total ? "none" : "";
+    var emptyEl = document.getElementById("empty");
+    emptyEl.style.display = total ? "none" : "";
+    emptyEl.textContent = groupPool().length ? (srcSet.size === 1 && srcSet.has("보도자료") ? "보도자료 수집은 준비 중입니다." : "조건에 맞는 작품이 없습니다.") : state.group + " 작품은 다음 수집부터 들어옵니다.";
 
+    // 화면 폭에 따라 숨은 칸은 빼고 센다(안 빼면 펼쳤을 때 표가 좁아진다)
+    var span = [].filter.call(document.querySelectorAll("table.long th"), function (th) { return th.offsetWidth; }).length || 10;
     var html = "";
-    slice.forEach(function (w) {
+    slice.forEach(function (w, n) {
       var id = w.번호;
       var isOpen = !!state.open[id];
-      var isNew = w.출처구분 !== "수집";          // 출처: "웹 검색"(검증반영 보강분) ↔ "API 및 크롤링"(수집)
       var isFresh = w._diff === "new";            // 직전 배포에 없던 신규 항목(배포 원칙 2)
-      var gcls = "gp g-" + (w.구분 || "기타");
+      var gcls = "gp";
       var pid = (w.제목 || "").trim();
       var isProm = promotedSet.has(pid);
       var isSel = selSet.has(id);
-      var selCell = isProm
-        ? '<td class="c-sel"><button type="button" class="prom-chip" data-id="' + id + '" title="' + esc((promotedBy[pid] ? promotedBy[pid] + " 올림 · " : "") + "클릭하면 평가 숏리스트에서 내립니다") + '">올림 ✕</button>' +
+      var selCell = state.period ? '<td class="c-sel"></td>' : isProm
+        ? '<td class="c-sel"><button type="button" class="prom-chip" data-id="' + id + '" title="' + esc((promotedBy[pid] ? promotedBy[pid] + " 올림 · " : "") + "클릭하면 숏리스트에서 내립니다") + '">올림 ✕</button>' +
             (promotedBy[pid] ? '<span class="prom-by">' + esc(promotedBy[pid]) + "</span>" : "") + "</td>"
-        : '<td class="c-sel"><input type="checkbox" class="row-sel" data-id="' + id + '"' + (isSel ? " checked" : "") + " /></td>";
+        : '<td class="c-sel"><input type="checkbox" class="row-sel" aria-label="' + esc(pid) + ' 선택" data-id="' + id + '"' + (isSel ? " checked" : "") + " /></td>";
       html += '<tr class="row' + (isOpen ? " open" : "") + (isProm ? " promoted" : "") + '" data-id="' + id + '">' +
         selCell +
-        '<td class="c-no">' + esc(w.번호) + "</td>" +
-        '<td class="c-grp"><span class="' + esc(gcls) + '">' + esc(w.구분 || "-") + "</span></td>" +
+        '<td class="c-no">' + (start + n + 1) + "</td>" +
+        '<td class="c-grp"><span class="' + esc(gcls) + '">' + esc(w._cat || "-") + "</span></td>" +
         '<td class="c-cat t-cat">' + esc(w.카테고리 || "-") + "</td>" +
-        '<td class="c-title t-title"><span class="chev">▶</span> ' + esc(w.제목 || "-") +
+        '<td class="c-title t-title"><button type="button" class="t-btn" aria-expanded="' + isOpen + '">' + esc(w.제목 || "-") + "</button>" +
           (isFresh ? '<span class="new-badge" title="직전 배포에 없던 신규 항목">신규</span>' : "") + "</td>" +
-        '<td class="c-nat">' + esc(w.국가 || "-") + "</td>" +
+        '<td class="c-score">' + (w._score == null ? '<span class="none">평가 전</span>' : w._score.toFixed(2)) + "</td>" +
+        '<td class="c-nat">' + esc(window.EvalPlaces.label(w)) + "</td>" +
         '<td class="c-date">' + esc(w.공개일 || "-") + "</td>" +
         '<td class="c-genre">' + esc(w.장르 || "-") + "</td>" +
-        '<td class="c-src"><span class="src-tag' + (isNew ? " new" : "") + '">' + (isNew ? "웹 검색" : "API 및 크롤링") + "</span></td>" +
+        '<td class="c-src"><span class="src-tag">' + sourceOf(w) + "</span></td>" +
         "</tr>";
-      if (isOpen) html += '<tr class="detail"><td colspan="9">' + detailHTML(w) + "</td></tr>";
+      if (isOpen) html += '<tr class="detail"><td colspan="' + span + '">' + detailHTML(w) + "</td></tr>";
     });
     tbody.innerHTML = html;
 
@@ -275,8 +344,10 @@
       tr.addEventListener("click", function (e) {
         if (e.target.closest && e.target.closest(".c-sel")) return;  // 체크박스 칸 클릭은 상세 토글 제외
         var id = tr.getAttribute("data-id");
+        var byTitle = document.activeElement && document.activeElement.className === "t-btn";
         state.open[id] = !state.open[id];
         render();
+        if (byTitle) { var again = tbody.querySelector('tr.row[data-id="' + id + '"] .t-btn'); if (again) again.focus(); }
       });
     });
     // 행 선택 체크박스 (상세 토글과 분리)
@@ -289,14 +360,15 @@
         updatePromoteBar();
       });
     });
-    // '올림 ✕' 버튼 → 평가 숏리스트에서 내리기
+    // '올림 ✕' 버튼 → 숏리스트에서 내리기
     [].slice.call(tbody.querySelectorAll("button.prom-chip")).forEach(function (b) {
       b.addEventListener("click", function (e) { e.stopPropagation(); doDemote(+b.getAttribute("data-id")); });
     });
     syncSelAll(slice);
     updatePromoteBar();
 
-    document.getElementById("count").textContent = total.toLocaleString("ko") + "건";
+    document.getElementById("count").textContent = total.toLocaleString("ko") + "개";
+    renderViews();
     renderSortArrows();
     renderPager(total, pages, start, slice.length);
   }
@@ -330,11 +402,12 @@
 
   /* ---------- CSV (현재 필터 결과 전체) ---------- */
   function exportCSV() {
-    var cols = ["번호", "구분", "카테고리", "제목", "국가", "공개일", "장르", "편성", "출연", "감독", "해시태그", "줄거리", "URL", "출처", "출처구분", "직전배포대비"];
+    var cols = ["번호", "구분", "카테고리", "제목", "총점", "국가", "공개일", "장르", "편성", "출연", "감독", "해시태그", "줄거리", "URL", "출처", "출처구분", "직전배포대비"];
     var rows = [cols.join(",")];
     applyFilters().forEach(function (w) {
       rows.push(cols.map(function (c) {
         var v = c === "직전배포대비" ? (w._diff === "new" ? "신규" : "기존")
+              : c === "총점" ? (w._score == null ? "" : w._score.toFixed(2))
               : (w[c] == null ? "" : String(w[c]));
         if (/[",\n]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
         return v;
@@ -349,12 +422,12 @@
 
   function resetFilters() {
     srcSet.clear(); catSet.clear(); natSet.clear(); monthSet.clear();
-    state.q = ""; state.sortKey = ""; state.sortDir = 1; state.page = 1;
+    state.q = ""; state.sortKey = "점수"; state.sortDir = 1; state.page = 1; state.view = "all";
     document.getElementById("f-q").value = "";
     rebuildFilterOptions(); render();
   }
 
-  /* ---------- 평가 숏리스트 올리기 ---------- */
+  /* ---------- 숏리스트 올리기 ---------- */
   function setPbStatus(text, kind) {
     var el = document.getElementById("pbStatus");
     if (!el) return;
@@ -365,7 +438,9 @@
     var n = selSet.size;
     var cnt = document.getElementById("pbCount");
     var btn = document.getElementById("promoteBtn");
-    if (cnt) cnt.textContent = n ? (n.toLocaleString("ko") + "건 선택됨") : "선택된 작품 없음";
+    document.getElementById("promoteBar").hidden = !!state.period;   // 지난 작품은 올리지 않는다
+    if (cnt) cnt.textContent = n ? (n.toLocaleString("ko") + "개 선택") : "올릴 작품을 골라 주세요";
+    document.getElementById("promoteBar").classList.toggle("on", n > 0);
     if (btn) btn.disabled = n === 0 || !sbEnabled;
   }
   // 이미 올라간 작품 목록을 Supabase 에서 가져와 표시(중복 등록 방지)
@@ -385,7 +460,7 @@
     return cur ? ER.name(cur) + " (" + ER.groupLabel(ER.group(cur)) + " · " + ER.label(cur) + ")" : "";
   }
   function doPromote() {
-    if (!sbEnabled) { setPbStatus("Supabase 미설정 · 올리기 불가", "err"); return; }
+    if (!sbEnabled) { setPbStatus(window.EvalOffline, "err"); return; }
     var ids = Array.from(selSet);
     if (!ids.length) return;
     if (ER && !ER.current()) { setPbStatus("누가 올렸는지 남기기 위해 먼저 로그인하세요", "err"); ER.openLogin(); return; }
@@ -405,7 +480,7 @@
       if (res.error) throw res.error;
       rows.forEach(function (r) { promotedSet.add(r.content_name); promotedBy[r.content_name] = r.promoted_by; });
       selSet.clear();
-      setPbStatus(rows.length.toLocaleString("ko") + "건을 평가 숏리스트로 올렸습니다 ✓", "ok");
+      setPbStatus(rows.length.toLocaleString("ko") + "건을 숏리스트로 올렸습니다 ✓", "ok");
       render();
     }).catch(function (err) {
       console.error("[shortlist] 저장 실패:", err);
@@ -414,14 +489,14 @@
     });
   }
 
-  // 평가 숏리스트에서 내리기(해당 작품 행 삭제) — 점수 데이터(evaluations)는 별도 테이블이라 건드리지 않음
+  // 숏리스트에서 내리기(해당 작품 행 삭제) — 점수 데이터(evaluations)는 별도 테이블이라 건드리지 않음
   function doDemote(id) {
-    if (!sbEnabled) { setPbStatus("Supabase 미설정 · 내리기 불가", "err"); return; }
+    if (!sbEnabled) { setPbStatus(window.EvalOffline, "err"); return; }
     var w = WORK_BY_ID[id];
     if (!w) return;
     var name = (w.제목 || "").trim();
     if (!name) return;
-    if (!window.confirm('"' + name + '" 을(를) 평가 숏리스트에서 내릴까요?\n(롱리스트에는 그대로 남고, 평가 페이지에서 제외됩니다)')) return;
+    if (!window.confirm('"' + name + '" 을(를) 숏리스트에서 내릴까요?\n(롱리스트에는 그대로 남고, 평가 페이지에서 제외됩니다)')) return;
     setPbStatus("내리는 중…");
     SB.from("shortlist").delete().eq("content_name", name).then(function (res) {
       if (res.error) throw res.error;
@@ -438,10 +513,7 @@
   /* ---------- 부트 ---------- */
   function boot() {
     var s = DATA.summary || {};
-    document.getElementById("meta").innerHTML =
-      "생성 " + esc(DATA.generated_at || "-") + " · 총 <b>" + (s.total || WORKS.length).toLocaleString("ko") +
-      "</b>건 (API 및 크롤링 " + (s.수집 || 0).toLocaleString("ko") + " + 웹 검색 " + (s.추가 || 0).toLocaleString("ko") + ")" +
-      (s.신규 ? ' · <span class="new-badge" title="직전 배포에 없던 신규 항목">신규</span> ' + s.신규.toLocaleString("ko") + "건" : "");
+    document.getElementById("meta").textContent = (s.total || WORKS.length).toLocaleString("ko") + "개 · " + (DATA.generated_at || "-") + " 기준";
     var foot = document.getElementById("genFoot");
     if (foot) foot.textContent = "신규 작품 롱리스트 · 입력 베이스 " + (DATA.base || "-") + " · 생성 " + (DATA.generated_at || "-");
 
@@ -459,6 +531,15 @@
         state.page = 1; render();
       });
     });
+    document.getElementById("quickViews").addEventListener("click", function (e) {
+      var b = e.target.closest(".qv"); if (b) { state.view = b.getAttribute("data-view"); state.page = 1; render(); }
+    });
+    document.getElementById("periods").addEventListener("click", function (e) {
+      var b = e.target.closest(".pr"); if (b && b.getAttribute("data-ym") !== state.period) setPeriod(b.getAttribute("data-ym"));
+    });
+    document.getElementById("f-sort").addEventListener("change", function () { state.sortKey = this.value; state.sortDir = 1; state.page = 1; render(); });
+    var fb = document.getElementById("filterBtn");
+    fb.addEventListener("click", function () { fb.setAttribute("aria-expanded", document.getElementById("filterbar").classList.toggle("open")); });
     document.getElementById("resetBtn").addEventListener("click", resetFilters);
     document.getElementById("exportBtn").addEventListener("click", exportCSV);
 
@@ -476,10 +557,13 @@
     document.getElementById("promoteBtn").addEventListener("click", doPromote);
 
     // 평가자 로그인 바 (index.html 과 같은 등록·세션을 쓴다)
-    if (ER) ER.mountUI({ SB: SB, statusNote: function () { return "숏리스트로 올리면 이 이름으로 기록됨"; }, onChange: function () { updatePromoteBar(); } });
+    if (ER) ER.mountUI({ SB: SB, guestNote: "보기만 하는 중입니다. 작품을 올릴 때 로그인하면 됩니다.", statusNote: function () { return "작품을 올리면 이 이름으로 기록됩니다"; }, onChange: function () { updatePromoteBar(); } });
     // 이미 올라간 항목을 불러와 표시(없으면 무시) — Supabase 비활성 시 안내
-    if (sbEnabled) { fetchPromoted().then(render); }
-    else { setPbStatus("Supabase 미설정 · 로컬에서는 올리기 비활성", "err"); }
+    if (sbEnabled) {
+      fetchPromoted().then(render);
+      SC.fetchAll(SB).then(function () { rescore(CURRENT); if (window.PAST_LONGLIST) rescore(window.PAST_LONGLIST); render(); });
+    }
+    else { setPbStatus(CFG.SUPABASE_URL ? window.EvalOffline : "연습용 화면이라 올리기는 꺼져 있습니다"); }
     updatePromoteBar();
   }
 

@@ -3,21 +3,21 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>월간 편성표 — 편성회의 Agent</title>
+<title>월 편성 — 편성회의 Agent</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216d" />
+<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216y" />
 <link rel="stylesheet" href="assets/pyeonseong.css?v=20261216d" />
+<link rel="stylesheet" href="assets/ux.css?v=20261216y" />
 </head>
 <body>
 <header class="topbar">
   <div class="wrap inner">
     <a class="brand" href="index.html">편성회의 <span class="dot">Agent</span></a>
     <nav class="nav">
-      <a href="longlist_new.html" data-page="longlist_new.html">신규 롱리스트</a>
-      <a href="index.html" data-page="index.html">평가 확인</a>
-      <a href="pyeonseong.html" data-page="pyeonseong.html">월 편성</a>
+      <a href="longlist_new.html" data-page="longlist_new.html">롱리스트</a>
+      <a href="index.html" data-page="index.html">숏리스트</a>
+      <a class="active" href="pyeonseong.html" data-page="pyeonseong.html">월 편성</a>
       <a href="geonui.html" data-page="geonui.html">실무자 건의</a>
     </nav>
   </div>
@@ -25,8 +25,8 @@
 
 <main class="wrap">
   <div class="section-head">
-    <h1>월간 편성표</h1>
-    <div class="meta">주차별 총점 순위 · 평가 숏리스트 점수와 실시간 연동 <span id="syncStatus" class="sync-status" style="margin-left:8px"></span></div>
+    <h1>월 편성</h1>
+    <div class="meta">주차별 총점 순위입니다. 숏리스트 점수가 바로 반영됩니다 <span id="syncStatus" class="sync-status" style="margin-left:8px"></span></div>
   </div>
 
   <div class="month-tabs" id="monthTabs"></div>
@@ -53,7 +53,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=20261216d"></script>
 <script src="longlist_data.js?v=20261216f"></script>
-<script src="assets/evaluators.js?v=20261216d"></script>
-<script src="assets/pyeonseong.js?v=20261216d"></script>
+<script src="past_data.js?v=20261216f"></script>
+<script src="assets/categories.js?v=20261216y"></script>
+<script src="assets/evaluators.js?v=20261216y"></script>
+<script src="assets/pyeonseong.js?v=20261216y"></script>
 </body>
 </html>

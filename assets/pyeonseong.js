@@ -39,10 +39,10 @@
     var m = String(s == null ? "" : s).match(/(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/);
     if (!m) return { month: null, week: null, monthLabel: "미정", weekLabel: "주 미정", sort: 9999990 };
     var month = parseInt(m[2], 10);
-    if (!m[3]) return { month: month, week: null, monthLabel: month + "월", weekLabel: "주 미정", sort: month * 100 + 90 };
+    if (!m[3]) return { ym: +m[1] * 100 + month, month: month, week: null, monthLabel: month + "월", weekLabel: "주 미정", sort: month * 100 + 90 };
     var day = parseInt(m[3], 10);
     var wk = Math.floor((day - 1) / 7) + 1;
-    return { month: month, week: wk, monthLabel: month + "월", weekLabel: wk + "주", sort: month * 100 + wk };
+    return { ym: +m[1] * 100 + month, month: month, week: wk, monthLabel: month + "월", weekLabel: wk + "주", sort: month * 100 + wk };
   }
 
   /* ---------- 점수 계산 (평가 숏리스트와 동일) ---------- */
@@ -99,7 +99,7 @@
   function hhmm() { var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }; return p(d.getHours()) + ":" + p(d.getMinutes()); }
 
   function supaMerge(done) {
-    if (!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase && window.supabase.createClient)) { setSync("로컬 전용"); return done(false); }
+    if (!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase && window.supabase.createClient)) { setSync(window.EvalOffline); return done(false); }
     var SB;
     try { SB = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY); } catch (e) { setSync("동기화 불가", "err"); return done(false); }
     setSync("불러오는 중…");
@@ -160,17 +160,16 @@
   }
 
   /* ---------- 작품 평탄화 (카테고리 → 단일 목록) ---------- */
-  function fieldLabel(ds) { return ds.key === "콘텐츠" ? "영상" : ds.label; }
   function catLabel(ds, w) { return (w.유형 || w.분류 || w.종목 || "") || "-"; }
   function dateVal(ds, w) { return w[ds.opendateField || "공개일"] || ""; }
 
   var FLAT = [];
   function buildFlat() {
     FLAT = [];
-    DATASETS.forEach(function (ds) {
+    DATASETS.concat(window.PAST_DATASETS || []).forEach(function (ds) {
       (ds.works || []).forEach(function (w) {
         var dv = dateVal(ds, w);
-        FLAT.push({ name: w.콘텐츠명, 분야: fieldLabel(ds), 카테고리: catLabel(ds, w), date: dv, oi: openInfo(dv), w: w });
+        FLAT.push({ name: w.콘텐츠명, 분야: window.EvalCats.of(w, ds.key), 카테고리: catLabel(ds, w), date: dv, oi: openInfo(dv), w: w });
       });
     });
   }
@@ -182,11 +181,12 @@
       var ml = it.oi.monthLabel;
       if (!map[ml]) { map[ml] = { label: ml, monthSort: (it.oi.month == null ? 9999 : it.oi.month), weeks: {} }; order.push(ml); }
       var mo = map[ml];
+      mo.ym = Math.max(mo.ym || 0, it.oi.ym || 999999);   // 해를 넘겨도 12월 다음에 1월이 오도록
       var wl = it.oi.weekLabel;
       if (!mo.weeks[wl]) { mo.weeks[wl] = { label: wl, weekSort: (it.oi.week == null ? 99 : it.oi.week), items: [] }; }
       mo.weeks[wl].items.push(it);
     });
-    order.sort(function (a, b) { return map[a].monthSort - map[b].monthSort; });
+    order.sort(function (a, b) { return map[a].ym - map[b].ym; });
     return { map: map, order: order };
   }
 
@@ -222,7 +222,7 @@
   /* ---------- 주차 기간(달력 기준) 표기 ---------- */
   function weekPeriod(monthNum, weekNum) {
     if (monthNum == null || weekNum == null) return "";
-    var s = (weekNum - 1) * 7 + 1, e = weekNum * 7;
+    var s = (weekNum - 1) * 7 + 1, e = Math.min(weekNum * 7, new Date(new Date().getFullYear(), monthNum, 0).getDate());
     return monthNum + "/" + s + " ~ " + monthNum + "/" + e;
   }
 
@@ -275,12 +275,11 @@
         var it = row.it, r = row.r, w = it.w;
         var rank = String(idx + 1) + "등";
         var sc = SAVED[it.name] || {};
-        var catCls = it.분야 === "영상" ? "vid" : (it.분야 === "스포츠" ? "spo" : "art");
         html += '<div class="pick rank-' + (idx + 1) + '">' +
           '<span class="c-rank"><b class="rank">' + esc(rank) + "</b></span>" +
-          '<span class="c-cat c-cat--' + catCls + '">' + esc(it.분야) + "</span>" +
+          '<span class="c-cat">' + esc(it.분야) + "</span>" +
           '<span class="c-type">' + esc(it.카테고리) + "</span>" +
-          '<span class="c-name"><span class="chev">▸</span>' + esc(it.name) + "</span>" +
+          '<span class="c-name"><button type="button" class="t-btn" aria-expanded="false">' + esc(it.name) + "</button></span>" +
           '<span class="c-date">' + esc(openDisplay(it.date)) + "</span>" +
           '<span class="c-score">' + fmt2(r.total) + "</span>" +
           '<div class="eval-reasons" hidden>' +
@@ -310,8 +309,8 @@
       weeksEl.innerHTML = '<div class="empty">평가 데이터가 없습니다. build_eval_from_verified.py 로 longlist_data.js 를 생성했는지 확인하세요.</div>';
       return;
     }
-    var tabHtml = "";
-    MONTHS.order.forEach(function (m) { tabHtml += '<button type="button" class="month-tab" data-m="' + esc(m) + '">' + esc(m) + "</button>"; });
+    var tabHtml = "", nowYm = new Date().getFullYear() * 100 + new Date().getMonth() + 1;
+    MONTHS.order.forEach(function (m) { tabHtml += '<button type="button" class="month-tab' + (MONTHS.map[m].ym < nowYm ? " past" : "") + '" data-m="' + esc(m) + '">' + esc(m) + "</button>"; });
     monthTabsEl.innerHTML = tabHtml + '<span class="pyeon-meta" id="pyeonMeta"></span>';
     metaEl = document.getElementById("pyeonMeta");
 
@@ -337,6 +336,7 @@
       var open = !box.hasAttribute("hidden");
       if (open) box.setAttribute("hidden", ""); else box.removeAttribute("hidden");
       pick.classList.toggle("open", !open);
+      pick.querySelector(".t-btn").setAttribute("aria-expanded", !open);
     });
 
     SAVED = loadLocal();

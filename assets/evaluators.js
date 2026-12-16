@@ -155,7 +155,7 @@
       '<label class="login-field">비밀번호<input id="loginPw" type="password" autocomplete="off" placeholder="비밀번호" /></label>' +
       '<div class="login-msg" id="loginMsg"></div>' +
       '<button class="btn" id="loginBtn" type="button">로그인</button>' +
-      '<button class="login-skip" id="loginSkip" type="button">로그인 없이 보기 (읽기 전용)</button>' +
+      '<button class="login-skip" id="loginSkip" type="button">로그인하지 않고 계속 보기</button>' +
     "</div>";
   function ensureModal() {
     var back = document.getElementById("loginBack");
@@ -220,19 +220,19 @@
     if (!bar || !st || !btn) return;
     if (currentRole) {
       bar.classList.add("on");
-      st.innerHTML = "로그인: <b>" + esc(name(currentRole)) + "</b> (" + groupLabel(group(currentRole)) + " · " + esc(label(currentRole)) + ")" +
-        (ui.statusNote ? " · " + ui.statusNote(currentRole) : "");
+      st.innerHTML = "<b>" + esc(name(currentRole)) + "</b> " + esc(label(currentRole)) +
+        (ui.statusNote && ui.statusNote(currentRole) ? " · " + ui.statusNote(currentRole) : "");
       btn.textContent = "로그아웃";
     } else {
       bar.classList.remove("on");
-      st.textContent = "로그인되지 않음 · 읽기 전용";
+      st.textContent = ui.guestNote || "보기만 하는 중입니다. 점수를 넣을 때 로그인하면 됩니다.";
       btn.textContent = "평가자 로그인";
     }
   }
   var mounted = false;
   function mountUI(opts) {
     opts = opts || {};
-    ui.onChange = opts.onChange || null; ui.SB = opts.SB || null; ui.statusNote = opts.statusNote || null;
+    ui.onChange = opts.onChange || null; ui.SB = opts.SB || null; ui.statusNote = opts.statusNote || null; ui.guestNote = opts.guestNote || null;
     if (ui.SB) lastSB = ui.SB;
     if (mounted) { updateAuthBar(); return; }
     mounted = true;

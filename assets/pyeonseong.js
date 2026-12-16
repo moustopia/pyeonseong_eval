@@ -4,7 +4,7 @@
  *    - 평가 입력값은 평가 숏리스트 페이지와 동일한 공통 저장소(localStorage "lle_eval_v2")
  *    - Supabase 가 설정돼 있으면 다른 기기의 점수도 불러와 병합(읽기 전용)
  *  · 각 작품의 시작일(공개일 또는 기간 시작) → n월 m주 로 분류
- *  · n월 m주 안에서 총점(AI + 평가자1·2 평균) 내림차순 → 1·2·3등, 나머지는 대안
+ *  · n월 m주 안에서 총점(평가자 평균 70% + AI 30%) 내림차순 → 1·2·3등, 나머지는 대안
  *  · 평가 페이지에서 점수를 바꾸면 이 페이지의 순위도 함께 바뀐다.
  * ========================================================================== */
 (function () {
@@ -17,7 +17,6 @@
   /* 평가자 역할 (assets/evaluators.js, 숏리스트 페이지와 동일) */
   var ER = window.EvalRoles;
   var ROLE_NAMES = {};   // 서버 evaluator_name
-  function rolesOf(g) { return ER.ids(g); }
   function roleName(id) { var n = ER.name(id); return (n === ER.label(id) && ROLE_NAMES[id]) ? ROLE_NAMES[id] : n; }
 
   function esc(s) {
@@ -77,17 +76,10 @@
     Object.keys(o).forEach(function (n) { Object.keys((o[n] && o[n].scores) || {}).forEach(function (id) { if (ER.validId(id)) ER.ensure(id); }); });
     return o;
   }
-  function avg(vals) {
-    vals = vals.filter(function (v) { return v != null; });
-    return vals.length ? Math.round((vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) * 100) / 100 : null;
-  }
-  // 총점 = 내부 평균 · 코치 평균 · AI 의 평균 (숏리스트 페이지와 같은 식)
+  // 숏리스트 페이지와 같은 식 (evaluators.js 의 blend)
   function ratingsOf(name, w) {
     var sc = (SAVED[name] && SAVED[name].scores) || {};
-    var internal = avg(rolesOf("internal").filter(ER.canSee).map(function (r) { return personRating(sc[r]); }));
-    var coach = avg(rolesOf("coach").filter(ER.canSee).map(function (r) { return personRating(sc[r]); }));
-    var ai = aiRating(w);
-    return { internal: internal, coach: coach, ai: ai, total: avg([internal, coach, ai]) };
+    return ER.blend(Object.keys(sc).filter(ER.validId).map(function (r) { return personRating(sc[r]); }), aiRating(w));
   }
 
   function setSync(text, kind) {
@@ -283,9 +275,7 @@
           '<span class="c-date">' + esc(openDisplay(it.date)) + "</span>" +
           '<span class="c-score">' + fmt2(r.total) + "</span>" +
           '<div class="eval-reasons" hidden>' +
-            '<div class="score-break">AI ' + fmt2(r.ai) +
-              (rolesOf("internal").length && !ER.hidesOthers() ? " · 내부 " + fmt2(r.internal) : "") +
-              (rolesOf("coach").length ? " · 코치 " + fmt2(r.coach) : "") + "</div>" +
+            '<div class="score-break">' + (r.human != null ? "평가자 평균 " + fmt2(r.human) + ", " : "") + "AI " + fmt2(r.ai) + "</div>" +
             '<div class="rz-grid">' +
               '<div class="rz-col"><div class="rz-h ai">AI 평가사유</div>' + aiReasonLines(w.평가사유) + "</div>" +
               ER.ids().filter(function (id) { return ER.canSee(id) && ((sc.scores || {})[id] || (sc.reasons || {})[id]); }).map(function (id) {

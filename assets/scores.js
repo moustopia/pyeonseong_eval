@@ -1,5 +1,5 @@
 /* =============================================================================
- *  편성회의 Agent — 롱리스트에서 쓰는 총점 (숏리스트와 같은 식: 내부 평균 · 코치 평균 · AI 의 평균)
+ *  편성회의 Agent — 롱리스트에서 쓰는 총점 (숏리스트와 같은 식: evaluators.js 의 blend)
  *  · AI 점수: longlist_data.js(+지난 작품 past_data.js)에서 같은 분야·같은 제목으로 찾는다.
  *  · 사람 점수: 이 브라우저 저장분 + 공용 저장소(읽기만)
  * ========================================================================== */
@@ -50,9 +50,8 @@
   }
   function total(w) {
     var hit = find(w);
-    var ss = people[nameOf(w)] || {}, g = { internal: [], coach: [] };
-    Object.keys(ss).forEach(function (id) { if (ER.validId(id) && ER.canSee(id)) g[ER.isCoach(id) ? "coach" : "internal"].push(full(ss[id])); });
-    return avg([avg(g.internal), avg(g.coach), hit ? ai(hit) : null]);
+    var ss = people[nameOf(w)] || {};
+    return ER.blend(Object.keys(ss).filter(ER.validId).map(function (id) { return full(ss[id]); }), hit ? ai(hit) : null).total;
   }
   window.EvalScores = { add: add, loadLocal: loadLocal, fetchAll: fetchAll, total: total, AXES: AXES, score: score, nameOf: nameOf, mine: mine, setMine: setMine };
 })();

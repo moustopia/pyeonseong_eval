@@ -6,8 +6,8 @@
 <title>숏리스트 — 편성회의 Agent</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zg" />
-<link rel="stylesheet" href="assets/ux.css?v=20261216zg" />
+<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zh" />
+<link rel="stylesheet" href="assets/ux.css?v=20261216zh" />
 </head>
 <body>
 <header class="topbar">
@@ -101,8 +101,8 @@
   <div class="lle-hint">
     <p>작품 이름을 누르면 줄거리와 평가 이유가 펼쳐집니다.</p>
     <p>점수는 0~10 사이로 넣고, 엔터를 누르면 다음 칸으로 갑니다. 넣는 즉시 저장되며 네 칸을 모두 채우면 평가 완료로 셉니다.</p>
-    <p>총점은 내부 평균, 코치 평균, AI 평점의 평균입니다. 아직 점수가 없는 쪽은 빼고 계산합니다.</p>
-    <p>코치로 로그인하면 본인 점수와 AI 점수만 보입니다.</p>
+    <p>총점은 평가자 평균 70%와 AI 점수 30%를 합한 값입니다. 평가자 점수가 아직 없으면 AI 점수가 총점입니다.</p>
+    <p>누가 몇 점을 줬는지는 내부 평가자로 로그인했을 때만 보입니다. 로그인 전이나 코치 로그인에서는 평균만 보입니다.</p>
   </div>
 </main>
 
@@ -131,8 +131,8 @@
 <script src="config.js?v=20261216d"></script>
 <script src="longlist_data.js?v=20261216g"></script>
 <script src="assets/common.js?v=20260713a"></script>
-<script src="assets/categories.js?v=20261216zg"></script>
-<script src="assets/evaluators.js?v=20261216zg"></script>
-<script src="assets/longlist_eval.js?v=20261216zg"></script>
+<script src="assets/categories.js?v=20261216zh"></script>
+<script src="assets/evaluators.js?v=20261216zh"></script>
+<script src="assets/longlist_eval.js?v=20261216zh"></script>
 </body>
 </html>

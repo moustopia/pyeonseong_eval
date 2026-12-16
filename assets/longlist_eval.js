@@ -5,8 +5,8 @@
  *    평가자 자리는 제한 없음(assets/evaluators.js). 점수를 넣은 사람과 로그인한 본인만 점수표에 보인다.
  *  - 빠른 보기(quickViews)·검색·정렬, 30개씩 더 보기. 로그인은 점수를 넣으려 할 때만 묻는다.
  *  - 평점(행별) = 4축 평균(2자리)
- *    총점(작품별) = 내부 평점 평균 · 코치 평점 평균 · AI 평점 의 평균 (입력된 그룹만)
- *  - 코치 로그인 시 다른 평가자 행은 숨긴다 (config.js COACH_SEES_OTHERS 가 true 가 아니면, 편향 방지)
+ *    총점(작품별) = 평가자 평균 70% + AI 30% (한쪽만 있으면 있는 쪽)
+ *  - 로그인 전과 코치 로그인 때는 다른 평가자 행을 숨기고 평균만 보여 준다 (config.js COACH_SEES_OTHERS 가 true 가 아니면, 편향 방지)
  *  - Supabase evaluations 행: evaluator = 역할 id(p1/c1…), evaluator_type = internal|coach
  *  - 카테고리별 컬럼/상세필드/필터를 동적 구성, 입력은 카테고리별로 분리 저장
  * ========================================================================== */
@@ -237,15 +237,13 @@
   function isRole(id) { return ER.validId(id); }
   function roleGroup(id) { return ER.group(id); }
   function groupLabel(g) { return ER.groupLabel(g); }
-  function rolesOf(group) { return ER.ids(group); }
   function allRoles() { return ER.ids(); }
   function roleName(id) { return ER.name(id); }
-  // 화면에 보이는 역할(작품별): 코치 로그인(숨김)이면 본인만. 그 외엔 본인 + 입력이 있는 사람
+  // 화면에 보이는 역할(작품별): 본인 + 봐도 되는 사람 중 입력이 있는 사람(ER.canSee)
   function visibleRoles(i) {
     var cur = ER.current();
-    if (ER.hidesOthers()) return [cur];
     var out = [];
-    allRoles().forEach(function (r) { if (r === cur || (i != null && hasInput(i, r))) out.push(r); });
+    allRoles().forEach(function (r) { if (r === cur || (i != null && ER.canSee(r) && hasInput(i, r))) out.push(r); });
     if (cur && out.indexOf(cur) < 0) out.push(cur);
     return out;
   }
@@ -448,33 +446,16 @@
     });
     return cnt ? Math.round((sum / cnt) * 100) / 100 : null;
   }
-  function avg(vals) {
-    vals = vals.filter(function (v) { return v != null; });
-    if (!vals.length) return null;
-    var s = vals.reduce(function (a, b) { return a + b; }, 0);
-    return Math.round((s / vals.length) * 100) / 100;
+  // 평가자 평균 · AI · 총점 (evaluators.js 의 blend). 누가 보든 같은 값이다
+  function ratingsOf(i) {
+    return ER.blend(allRoles().map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; }), aiRating(DATA[i]));
   }
-  // 그룹별 평점 평균: 내부(p*) · 코치(c*) · AI
-  function groupRatings(i) {
-    var w = DATA[i];
-    return {
-      internal: avg(rolesOf("internal").filter(ER.canSee).map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; })),
-      coach: avg(rolesOf("coach").filter(ER.canSee).map(function (r) { return state[i].scores[r] ? personRating(state[i].scores[r]) : null; })),
-      ai: aiRating(w)
-    };
-  }
-  // 총점 = 입력된 그룹 평균들의 평균 (내부 2인이 코치 3인보다 가중되지 않게 그룹 단위로 묶는다)
-  function totalOf(i) {
-    var g = groupRatings(i);
-    return avg([g.internal, g.coach, g.ai]);
-  }
+  function totalOf(i) { return ratingsOf(i).total; }
   function totalCellHTML(i) {
-    var tot = totalOf(i), g = groupRatings(i);
-    var parts = [];   // 사람 점수가 있을 때만 구성을 풀어 쓴다
-    if (g.internal != null) parts.push("내부 " + fmt2(g.internal));
-    if (g.coach != null) parts.push((ER.hidesOthers() ? "내 점수 " : "코치 ") + fmt2(g.coach));
+    var g = ratingsOf(i), parts = [];   // 사람 점수가 있을 때만 구성을 풀어 쓴다
+    if (g.human != null) parts.push("평가자 평균 " + fmt2(g.human));
     if (parts.length && g.ai != null) parts.push("AI " + fmt2(g.ai));
-    return (tot == null ? "–" : fmt2(tot)) + '<span class="tot-sub">' + (parts.length ? parts.map(function (t) { return "<span>" + t + "</span>"; }).join("") : "AI만") + "</span>";
+    return (g.total == null ? "–" : fmt2(g.total)) + '<span class="tot-sub">' + (parts.length ? parts.map(function (t) { return "<span>" + t + "</span>"; }).join("") : "AI만") + "</span>";
   }
   function fmt2(n) { return n == null ? "" : Number(n).toFixed(2); }
 
@@ -834,13 +815,13 @@
     var detailLabels = DETAIL.map(function (d) { return d.label; });
     var head = ["순위"].concat(leadLabels);
     if (HAS_OPENDATE) head.push("공개월주차");
-    head = head.concat(["평가자", "화제성", "독창성", "근접성", "영향성", "평점", "총점",
+    head = head.concat(["평가자", "화제성", "독창성", "근접성", "영향성", "평점", "평가자 평균", "총점",
       "화제성사유", "독창성사유", "근접성사유", "영향성사유"], detailLabels, ["AI평가사유"]);
     var lines = [head.map(csvCell).join(",")];
 
     idxs.forEach(function (i) {
       var w = DATA[i];
-      var tot = totalOf(i);
+      var g = ratingsOf(i), tot = g.total;
       var leadVals = COLS.map(function (c) { return w[c.f]; });
       var omLabel = HAS_OPENDATE ? openInfo(w[OPENDATEFIELD]).label : null;
       var detailVals = DETAIL.map(function (d) { return w[d.f]; });
@@ -856,7 +837,7 @@
           rw.grp, rw.who,
           rw.sc.화제성, rw.sc.독창성, rw.sc.근접성, rw.sc.영향성,
           (rw.rate == null ? "" : fmt2(rw.rate)),
-          (tot == null ? "" : fmt2(tot)),
+          fmt2(g.human), (tot == null ? "" : fmt2(tot)),
           rsn.화제성 || "", rsn.독창성 || "", rsn.근접성 || "", rsn.영향성 || ""
         ], detailVals, [w.평가사유]);
         lines.push(line.map(csvCell).join(","));
@@ -1108,7 +1089,7 @@
   function wireLoginUI() {
     ER.mountUI({
       SB: SB,
-      statusNote: function () { return ER.hidesOthers() ? "총점은 AI와 내 점수로만 계산합니다" : ""; },
+      statusNote: function () { return ER.hidesOthers() ? "다른 평가자 점수는 평균으로만 보입니다" : ""; },
       onChange: function (role) {
         if (!role && viewOf(view).mine) view = "all";
         var then = afterLogin; afterLogin = null;

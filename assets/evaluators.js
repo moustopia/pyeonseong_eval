@@ -15,7 +15,8 @@
  *    nextId(group) → 비어 있는 다음 id    current() → 로그인한 역할 id|null     isCoach(id)
  *    load(SB) → Promise  서버 evaluators 읽기     login(id,name,pw,SB) → Promise<에러문구|null>     logout()
  *    hidesOthers() → 코치 로그인이고 다른 점수를 숨겨야 하면 true
- *    canSee(id) → 이 평가자의 점수를 보여 주거나 계산에 넣어도 되면 true (코치는 본인 것만)
+ *    canSee(id) → 이 평가자의 이름·점수·사유를 따로 보여 줘도 되면 true (내부 로그인은 모두, 코치는 본인만, 로그인 전은 없음)
+ *    blend(점수들, AI) → { human: 평가자 평균, total: 총점 } (사람 70 : AI 30)
  *    mountUI({ onChange }) → 로그인 창·로그인 바 연결 (페이지에 #authbar 가 있을 때)
  *    openLogin() / closeLogin() / updateAuthBar()
  * ========================================================================== */
@@ -66,8 +67,17 @@
   function current() { return currentRole; }
   function isCoach(id) { return group(id) === "coach"; }
   function hidesOthers() { return !!currentRole && isCoach(currentRole) && CFG.COACH_SEES_OTHERS !== true; }
-  // 지금 로그인한 사람이 이 평가자의 점수를 봐도 되는지. 총점·순위·엑셀·월 편성이 모두 이 기준을 쓴다
-  function canSee(id) { return !hidesOthers() || id === currentRole; }
+  // 이 평가자의 이름·점수·사유를 따로 보여 줘도 되는지(화면·엑셀 공통). 평균과 총점은 누구에게나 같다
+  function canSee(id) { return !!currentRole && (!hidesOthers() || id === currentRole); }
+  // 총점 = 평가자 평균 70% + AI 30% (2026-12-16 사용자 결정: 사람 점수 비중을 높인다). 한쪽만 있으면 있는 쪽 점수
+  var HUMAN_WEIGHT = 0.7;
+  function round2(n) { return Math.round((n + 1e-9) * 100) / 100; }
+  function blend(ratings, ai) {
+    var v = ratings.filter(function (x) { return x != null; });
+    var h = v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null;
+    var t = h == null ? ai : ai == null ? h : h * HUMAN_WEIGHT + ai * (1 - HUMAN_WEIGHT);
+    return { human: h == null ? null : round2(h), ai: ai, total: t == null ? null : round2(t) };
+  }
   function name(id) {
     var u = getUsers()[id];
     return (u && u.name) || (serverRec[id] && serverRec[id].name) || label(id);
@@ -264,7 +274,7 @@
 
   window.EvalRoles = {
     hash: hash, group: group, groupLabel: groupLabel, label: label, name: name, ids: ids, ensure: ensure, nextId: nextId,
-    validId: validId, current: current, isCoach: isCoach, hidesOthers: hidesOthers, canSee: canSee, registeredByOther: registeredByOther,
+    validId: validId, current: current, isCoach: isCoach, hidesOthers: hidesOthers, canSee: canSee, blend: blend, registeredByOther: registeredByOther,
     load: load, login: login, logout: logout, mountUI: mountUI, openLogin: openLogin, closeLogin: closeLogin, updateAuthBar: updateAuthBar
   };
 })();

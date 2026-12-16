@@ -6,9 +6,9 @@
 <title>롱리스트 — 편성회의 Agent</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <link rel="stylesheet" href="assets/style.css?v=20261207a" />
-<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zh" />
-<link rel="stylesheet" href="assets/longlist_new.css?v=20261216zh" />
-<link rel="stylesheet" href="assets/ux.css?v=20261216zh" />
+<link rel="stylesheet" href="assets/longlist_eval.css?v=20261216zl" />
+<link rel="stylesheet" href="assets/longlist_new.css?v=20261216zl" />
+<link rel="stylesheet" href="assets/ux.css?v=20261216zl" />
 </head>
 <body>
 <header class="topbar">
@@ -31,11 +31,11 @@
 
   <p class="nl-note">모은 작품을 총점이 높은 순으로 보여 줍니다. 아직 평가 전인 작품은 맨 뒤에 있습니다.</p>
 
-  <!-- 평가자 로그인 바 (숏리스트로 올릴 때 누가 올렸는지 기록) -->
+  <!-- 로그인 바 -->
   <div class="authbar" id="authbar">
     <span class="auth-dot" id="authDot"></span>
     <span id="authStatus"></span>
-    <button class="btn" id="authBtn" type="button">평가자 로그인</button>
+    <button class="btn" id="authBtn" type="button">로그인</button>
   </div>
 
   <!-- 그룹 전환 탭 -->
@@ -90,63 +90,23 @@
     <button class="linkbtn" id="exportBtn" type="button">이 목록 엑셀(CSV)로 저장</button>
   </div>
 
-  <!-- 평가 숏리스트 올리기 바 (다중 선택 후 일괄 등록) -->
-  <div class="promote-bar" id="promoteBar">
-    <span class="pb-count" id="pbCount">선택된 작품 없음</span>
-    <span class="pb-status" id="pbStatus"></span>
-    <div class="pb-actions">
-      <button class="btn ghost" id="selClearBtn" type="button">선택 해제</button>
-      <button class="btn" id="promoteBtn" type="button" disabled>점수 매기고 올리기</button>
+  <div class="wk-list">
+    <div class="wk-cols" aria-hidden="true">
+      <span>총점</span><span>작품</span>
+      <div class="mx-row"><span></span><span class="mx-v">화제성</span><span class="mx-v">독창성</span><span class="mx-v">근접성</span><span class="mx-v">영향성</span><span class="mx-r">평점</span></div>
     </div>
+    <div id="rows"></div>
   </div>
+  <button class="btn ghost more-btn" id="moreBtn" type="button" hidden></button>
+  <div class="empty" id="empty" style="display:none"></div>
 
-  <div class="lle-wrap">
-    <table class="long">
-      <colgroup>
-        <col class="c-sel" /><col class="c-no" /><col class="c-grp" /><col class="c-cat" /><col class="c-title" /><col class="c-score" />
-        <col class="c-nat" /><col class="c-date" /><col class="c-genre" /><col class="c-src" />
-      </colgroup>
-      <thead>
-        <tr class="col-row">
-          <th class="c-sel"><input type="checkbox" id="selAll" aria-label="이 쪽 작품 모두 선택" title="이 쪽 작품 모두 선택" /></th>
-          <th class="c-no">#</th>
-          <th class="c-grp">카테고리</th>
-          <th class="c-cat">세부</th>
-          <th class="c-title sortable" data-sort="제목">제목 <span class="arw" data-arw="제목"></span></th>
-          <th class="c-score sortable" data-sort="점수">총점 <span class="arw" data-arw="점수"></span></th>
-          <th class="c-nat">국가·지역</th>
-          <th class="c-date sortable" data-sort="정렬일">공개·개막 <span class="arw" data-arw="정렬일"></span></th>
-          <th class="c-genre">장르·유형</th>
-          <th class="c-src">출처</th>
-        </tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
+  <div class="lle-hint">
+    <p>작품 이름을 누르면 줄거리와 평가 이유가 펼쳐집니다.</p>
+    <p>점수는 0~10 사이로 넣고, 엔터를 누르면 다음 칸으로 갑니다. 넣는 즉시 저장됩니다.</p>
+    <p>숏리스트에 없는 작품은 네 항목을 모두 채우면 숏리스트로 올릴 수 있습니다.</p>
+    <p>신규는 지난 배포에 없던 작품입니다. 달을 고르면 이미 공개된 작품까지 그 달 작품이 모두 나옵니다.</p>
   </div>
-
-  <div class="nl-foot">
-    <div class="nl-pager" id="pager"></div>
-    <div class="lle-hint">
-      <p>작품을 누르면 줄거리, 출연, 링크가 펼쳐집니다.</p>
-      <p>신규는 지난 배포에 없던 작품입니다. 공개 예정 전체에는 아직 나오지 않은 작품만 있습니다. 달을 고르면 그 달 작품이 모두 나옵니다.</p>
-    </div>
-  </div>
-  <div class="empty" id="empty" style="display:none">조건에 맞는 작품이 없습니다.</div>
 </main>
-
-<!-- 점수 매기고 올리기 -->
-<dialog class="score-dlg" id="scoreDlg" aria-labelledby="sdTitle">
-  <form id="sdForm" novalidate>
-    <h2 id="sdTitle">점수를 매기고 올리기</h2>
-    <p class="sd-lead">네 항목에 0점부터 10점까지 넣어 주세요. 모두 채우면 숏리스트로 올라갑니다.</p>
-    <div class="sd-list" id="sdList"></div>
-    <div class="sd-foot">
-      <p class="sd-msg" id="sdMsg" role="status"></p>
-      <button class="btn ghost" id="sdCancel" type="button">취소</button>
-      <button class="btn" id="sdGo" type="submit">숏리스트로 올리기</button>
-    </div>
-  </form>
-</dialog>
 
 <!-- 접근 암호 게이트 -->
 <div class="gate-back" id="gateBack">
@@ -159,6 +119,8 @@
   </div>
 </div>
 
+<div class="toast" id="toast" role="status"></div>
+
 <footer class="foot">
   <div class="wrap">
     <span id="genFoot"></span>
@@ -170,9 +132,9 @@
 <script src="longlist_data.js?v=20261216h"></script>
 <script src="longlist_new_data.js?v=20261216h"></script>
 <script src="assets/common.js?v=20260713a"></script>
-<script src="assets/categories.js?v=20261216zh"></script>
-<script src="assets/evaluators.js?v=20261216zh"></script>
-<script src="assets/scores.js?v=20261216zh"></script>
-<script src="assets/longlist_new.js?v=20261216zh"></script>
+<script src="assets/categories.js?v=20261216zl"></script>
+<script src="assets/evaluators.js?v=20261216zl"></script>
+<script src="assets/scores.js?v=20261216zl"></script>
+<script src="assets/longlist_new.js?v=20261216zl"></script>
 </body>
 </html>

@@ -2,18 +2,18 @@
  *  편성회의 Agent — 평가자(내부·코치) 공용 모듈
  *  index.html(평가 숏리스트) · longlist_new.html(롱리스트) · pyeonseong.html(월 편성)이 함께 쓴다.
  *
- *  · 역할 id: 내부 = p1, p2, p3 …  코치 = c1, c2, c3 …  (앞글자로 그룹을 구분, 번호는 자리 순서)
- *  · 인원 제한 없음. 로그인 창의 "+ 새 자리"로 누구나 다음 번호의 자리를 만든다.
+ *  · 역할 id: 내부 평가자 = p1, p2 …  코치 = c1, c2 …  저장용 번호일 뿐 화면에는 보이지 않는다(2026-12-16 사용자 결정).
+ *  · 사람은 구분(내부 평가자/코치) + 이름 + 비밀번호로 로그인하고, 처음이면 '평가자 등록'에서 가입한다. 번호는 자동으로 붙는다.
  *  · 등록·로그인은 Supabase 함수(evaluator_register / evaluator_login, supabase_평가자.sql)가 서버에서 확인한다.
  *    비밀번호는 서버에 bcrypt 로만 저장되고 웹은 이름 목록(evaluators_public)만 읽는다.
- *    Supabase 가 없거나 함수가 아직 없으면 이 브라우저(localStorage)에만 등록된다.
- *  · 이미 다른 사람이 등록한 자리는 비밀번호가 맞아야 들어간다 → 자리 겹침 방지.
+ *    Supabase 주소가 없는 연습용 화면에서는 이 브라우저(localStorage)에만 등록된다.
  *
  *  window.EvalRoles API
- *    group(id) → 'internal'|'coach'     groupLabel(g) → '내부'|'코치'     label(id) → '평가자 3'|'코치 2'
- *    name(id) → 등록 이름(없으면 label)   ids(group?) → 알려진 역할 id 목록(정렬)   ensure(id) → 목록에 추가
- *    nextId(group) → 비어 있는 다음 id    current() → 로그인한 역할 id|null     isCoach(id)
- *    load(SB) → Promise  서버 evaluators 읽기     login(id,name,pw,SB) → Promise<에러문구|null>     logout()
+ *    group(id) → 'internal'|'coach'     groupLabel(g) → '내부 평가자'|'코치'     label(id) → 위와 같음
+ *    name(id) → 등록 이름(없으면 label)   ids(group?) → 알려진 역할 id 목록(정렬)   ensure(id, 이름?) → 목록에 추가
+ *    current() → 로그인한 역할 id|null     isCoach(id)
+ *    load(SB) → Promise  서버 이름 목록 읽기
+ *    signIn(group,이름,비밀번호) · signUp(group,이름,비밀번호) → Promise<에러문구|null>     logout()
  *    hidesOthers() → 코치 로그인이고 다른 점수를 숨겨야 하면 true
  *    canSee(id) → 이 평가자의 이름·점수·사유를 따로 보여 줘도 되면 true (내부 로그인은 모두, 코치는 본인만, 로그인 전은 없음)
  *    blend(점수들, AI) → { human: 평가자 평균, total: 총점 } (사람 70 : AI 30)
@@ -30,32 +30,24 @@
 
   /* ---------- 역할 목록 ---------- */
   var known = {};       // id → true
+  var seenName = {};    // id → 점수에 함께 저장된 이름(등록 목록을 읽기 전에 쓴다)
   var serverRec = {};   // id → { name }  (Supabase evaluators_public)
   var serverOK = false; // 서버 목록을 읽었는지 (읽었으면 등록·로그인도 서버 함수로)
   function group(id) { return String(id || "").charAt(0) === "c" ? "coach" : "internal"; }
   function num(id) { return parseInt(String(id).slice(1), 10) || 0; }
   function validId(id) { return /^(p|c)[0-9]+$/.test(String(id || "")); }
-  function groupLabel(g) { return g === "coach" ? "코치" : "내부"; }
-  function label(id) { return (group(id) === "coach" ? "코치 " : "평가자 ") + num(id); }
-  function ensure(id) { if (validId(id)) known[id] = true; return id; }
+  function groupLabel(g) { return g === "coach" ? "코치" : "내부 평가자"; }
+  function label(id) { return groupLabel(group(id)); }
+  function ensure(id, nm) { if (validId(id)) { known[id] = true; if (nm) seenName[id] = nm; } return id; }
   function ids(g) {
     return Object.keys(known).filter(function (id) { return !g || group(id) === g; })
       .sort(function (a, b) { return (group(a) === group(b)) ? num(a) - num(b) : (group(a) === "internal" ? -1 : 1); });
   }
+  // 새 등록자에게 줄 번호: 지금까지 쓰인 번호(등록·점수 기록) 다음 번호
   function nextId(g) {
-    var prefix = g === "coach" ? "c" : "p", n = 1;
-    while (known[prefix + n]) n++;
-    return prefix + n;
+    return (g === "coach" ? "c" : "p") + (ids(g).reduce(function (m, id) { return Math.max(m, num(id)); }, 0) + 1);
   }
-  // 기본 자리: config 의 INTERNAL_SLOTS / COACH_SLOTS (없으면 내부 2 · 코치 1). 예전 EVALUATORS 배열도 받아들인다.
-  (function seed() {
-    var nI = CFG.INTERNAL_SLOTS != null ? CFG.INTERNAL_SLOTS : 2, nC = CFG.COACH_SLOTS != null ? CFG.COACH_SLOTS : 1;
-    for (var i = 1; i <= nI; i++) ensure("p" + i);
-    for (var j = 1; j <= nC; j++) ensure("c" + j);
-    var EV = CFG.EVALUATORS || {};
-    (EV.internal || []).concat(EV.coach || []).forEach(function (r) { if (r && r.id) ensure(r.id); });
-    Object.keys(getUsers()).forEach(ensure);
-  })();
+  Object.keys(getUsers()).forEach(function (id) { ensure(id); });
 
   /* ---------- 등록·세션 (로컬 캐시) ---------- */
   function getUsers() { try { return JSON.parse(localStorage.getItem(USERS_KEY) || "{}") || {}; } catch (e) { return {}; } }
@@ -80,12 +72,8 @@
   }
   function name(id) {
     var u = getUsers()[id];
-    return (u && u.name) || (serverRec[id] && serverRec[id].name) || label(id);
+    return (u && u.name) || (serverRec[id] && serverRec[id].name) || seenName[id] || label(id);
   }
-  function registeredByOther(id) {  // 서버에 등록돼 있고 이 브라우저에는 기록이 없는 자리
-    return !!serverRec[id] && !getUsers()[id];
-  }
-
   /* ---------- Supabase evaluators 테이블 ---------- */
   var lastSB = null;
   function load(SB) {
@@ -103,127 +91,143 @@
       return false;
     });
   }
-  // 로그인/등록.
-  //  · 서버 목록을 읽은 상태(serverOK)면 서버 함수로 확인한다(비밀번호는 서버에서만 비교).
-  //  · 서버가 없으면 이 브라우저의 기록(djb2 해시)으로만 확인한다(개인 테스트용).
-  function login(id, nm, pw, SB) {
-    lastSB = SB || lastSB;
-    if (!validId(id)) return Promise.resolve("자리를 선택하세요.");
-    nm = (nm || "").trim();
-    pw = pw || "";
+  function same(a, b) { return String(a || "").replace(/\s+/g, "").toLowerCase() === String(b || "").replace(/\s+/g, "").toLowerCase(); }
+  var NET = "연결하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.";
+  // 등록된 사람 { id: 이름 }. 서버가 있으면 서버 목록만 믿는다
+  function members() {
+    var src = serverOK ? serverRec : getUsers(), out = {};
+    Object.keys(src).forEach(function (id) { if (validId(id) && src[id].name && (serverOK || src[id].pw)) out[id] = src[id].name; });
+    return out;
+  }
+  function finish(id, nm, pw) {
     var users = getUsers();
-    function finish(finalName) {
-      ensure(id);
-      users[id] = { name: finalName || nm || (users[id] && users[id].name) || "", pw: serverOK ? "" : hash(pw) };
-      saveUsers(users);
-      currentRole = id;
-      try { localStorage.setItem(SESSION_KEY, id); } catch (e) {}
-      return null;
-    }
-    if (serverOK && lastSB) {
-      if (!pw) return Promise.resolve("비밀번호를 입력하세요.");
-      if (serverRec[id]) {
-        return lastSB.rpc("evaluator_login", { p_id: id, p_pw: pw, p_name: nm || null }).then(function (res) {
-          if (res.error) return "로그인 실패 — " + (res.error.message || "네트워크/권한 확인");
-          if (res.data === "ok") { if (nm) serverRec[id].name = nm; return finish(serverRec[id].name); }
-          if (res.data === "wrong_pw") return "비밀번호가 일치하지 않습니다. 이 자리는 '" + (serverRec[id].name || "") + "'님이 등록한 자리입니다.";
-          if (res.data === "not_found") return load().then(function () { return "자리 정보가 바뀌었습니다. 다시 시도하세요."; });
-          return "로그인 실패 (" + res.data + ")";
-        }, function (err) { return "로그인 실패 — " + (err && err.message || "네트워크 확인"); });
+    ensure(id); users[id] = { name: nm, pw: serverOK ? "" : hash(pw) }; saveUsers(users);
+    currentRole = id;
+    try { localStorage.setItem(SESSION_KEY, id); } catch (e) {}
+    return null;
+  }
+  function ready() {   // 서버를 쓰는 화면인데 목록을 못 읽었으면 이 브라우저에만 가입되는 일이 없게 막는다
+    return load().then(function (ok) { if (!ok && CFG.SUPABASE_URL) throw new Error(NET); });
+  }
+  function signIn(g, nm, pw) {
+    return ready().then(function () {
+      var m = members();
+      var hit = Object.keys(m).filter(function (id) { return group(id) === g && same(m[id], nm); });
+      if (!hit.length) {
+        var other = Object.keys(m).some(function (id) { return group(id) !== g && same(m[id], nm); });
+        return other ? "'" + nm + "'님은 " + groupLabel(g === "coach" ? "internal" : "coach") + "로 등록돼 있습니다. 구분을 바꿔 주세요."
+          : "등록된 이름이 아닙니다. 처음이라면 아래에서 평가자 등록을 해 주세요.";
       }
-      if (!nm) return Promise.resolve("이름을 입력하세요.");
-      if (pw.length < 4) return Promise.resolve("비밀번호는 4자 이상으로 정하세요.");
-      return lastSB.rpc("evaluator_register", { p_id: id, p_name: nm, p_pw: pw }).then(function (res) {
-        if (res.error) return "등록 실패 — " + (res.error.message || "네트워크/권한 확인");
-        if (res.data === "ok") { serverRec[id] = { name: nm }; return finish(nm); }
-        if (res.data === "taken") return load().then(function () { return "이 자리는 방금 '" + name(id) + "'님이 등록했습니다. 다른 자리를 고르세요."; });
-        if (res.data === "short_pw") return "비밀번호는 4자 이상으로 정하세요.";
-        if (res.data === "no_name") return "이름을 입력하세요.";
-        return "등록 실패 (" + res.data + ")";
-      }, function (err) { return "등록 실패 — " + (err && err.message || "네트워크 확인"); });
-    }
-    // 로컬 전용
-    var rec = users[id];
-    if (rec && rec.pw) {
-      if (!pw) return Promise.resolve("비밀번호를 입력하세요.");
-      if (hash(pw) !== rec.pw) return Promise.resolve("비밀번호가 일치하지 않습니다.");
-      return Promise.resolve(finish(nm || rec.name));
-    }
-    if (!nm) return Promise.resolve("이름을 입력하세요.");
-    if (!pw) return Promise.resolve("비밀번호를 입력하세요.");
-    return Promise.resolve(finish(nm));
+      var wrong = "비밀번호가 맞지 않습니다.";
+      if (!serverOK) {
+        var mine = hit.filter(function (id) { return getUsers()[id].pw === hash(pw); })[0];
+        return mine ? finish(mine, m[mine], pw) : wrong;
+      }
+      return hit.reduce(function (chain, id) {   // 같은 이름이 둘이면 비밀번호가 맞는 쪽으로
+        return chain.then(function (res) {
+          if (res !== wrong) return res;
+          return lastSB.rpc("evaluator_login", { p_id: id, p_pw: pw, p_name: null }).then(function (r) {
+            if (r.error) throw r.error;
+            return r.data === "ok" ? finish(id, m[id], pw) : wrong;
+          });
+        });
+      }, Promise.resolve(wrong));
+    }).catch(function (e) { console.error("[로그인]", e); return NET; });
+  }
+  function signUp(g, nm, pw) {
+    return ready().then(function () {
+      var m = members();
+      if (Object.keys(m).some(function (id) { return group(id) === g && same(m[id], nm); }))
+        return "이미 등록된 이름입니다. 본인이면 로그인하고, 이름이 같은 다른 분이면 이름 뒤에 팀을 붙여 주세요.";
+      if (!serverOK) return finish(nextId(g), nm, pw);
+      // 점수만 있고 등록은 안 된 번호를 새 사람이 물려받지 않도록, 점수 기록에 쓰인 번호도 함께 센다
+      return lastSB.from("evaluations").select("evaluator,evaluator_name").then(function (res) {
+        if (res.error) throw res.error;
+        (res.data || []).forEach(function (r) { ensure(r.evaluator, r.evaluator_name); });
+        function attempt(left) {
+          var id = nextId(g);
+          return lastSB.rpc("evaluator_register", { p_id: id, p_name: nm, p_pw: pw }).then(function (r) {
+            if (r.error) throw r.error;
+            if (r.data === "ok") { serverRec[id] = { name: nm }; return finish(id, nm, pw); }
+            if (r.data === "taken" && left) { ensure(id); return attempt(left - 1); }   // 같은 순간 다른 사람이 등록한 번호
+            if (r.data === "short_pw") return "비밀번호는 4자 이상으로 정해 주세요.";
+            return r.data === "no_name" ? "이름은 50자까지 넣을 수 있습니다." : NET;
+          });
+        }
+        return attempt(5);
+      });
+    }).catch(function (e) { console.error("[평가자 등록]", e); return NET; });
   }
   function logout() { currentRole = null; try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
 
   /* ---------- 로그인 창 · 로그인 바 ---------- */
   var ui = { onChange: null, SB: null };
-  var selectedRole = null;
-  var MODAL_HTML =
-    '<div class="login-box" role="dialog" aria-modal="true">' +
-      '<button class="login-x" id="loginClose" aria-label="닫기">&times;</button>' +
-      '<h2>평가자 로그인</h2>' +
-      '<p class="login-sub">본인 자리를 고르고 이름·비밀번호를 입력하세요.<br />처음이면 <b>+ 새 자리</b>로 자리를 만들고 등록합니다. 한 번 등록하면 어느 기기에서나 같은 자리로 로그인됩니다.</p>' +
-      '<div class="role-groups" id="roleGroups"></div>' +
-      '<label class="login-field">이름<input id="loginName" type="text" autocomplete="off" placeholder="평가자 이름" /></label>' +
-      '<label class="login-field">비밀번호<input id="loginPw" type="password" autocomplete="off" placeholder="비밀번호" /></label>' +
-      '<div class="login-msg" id="loginMsg"></div>' +
-      '<button class="btn" id="loginBtn" type="button">로그인</button>' +
-      '<button class="login-skip" id="loginSkip" type="button">로그인하지 않고 계속 보기</button>' +
-    "</div>";
+  var mode = "in", dlg = null;   // in = 로그인, up = 평가자 등록
+  function field(id, text, type, auto, hint) {
+    return '<label class="lg-field" for="' + id + '">' + text + (hint ? " <small>" + hint + "</small>" : "") +
+      '<input id="' + id + '" name="' + id + '" type="' + type + '" autocomplete="' + auto + '" maxlength="50" /></label>';
+  }
   function ensureModal() {
-    var back = document.getElementById("loginBack");
-    if (back) { if (!back.querySelector("#roleGroups")) back.innerHTML = MODAL_HTML; return back; }
-    back = document.createElement("div");
-    back.className = "login-back"; back.id = "loginBack"; back.innerHTML = MODAL_HTML;
-    document.body.appendChild(back);
-    return back;
+    if (dlg) return dlg;
+    dlg = document.createElement("dialog");
+    dlg.className = "login-dlg"; dlg.id = "loginDlg"; dlg.setAttribute("aria-labelledby", "loginTitle");
+    dlg.innerHTML = '<form id="loginForm" novalidate>' +
+      '<button class="login-x" id="loginClose" type="button" aria-label="닫기">&times;</button>' +
+      '<h2 id="loginTitle"></h2><p class="lg-sub" id="loginSub"></p>' +
+      '<fieldset class="lg-kind"><legend>구분</legend>' +
+        '<label><input type="radio" name="loginKind" value="internal" checked /><span>내부 평가자</span></label>' +
+        '<label><input type="radio" name="loginKind" value="coach" /><span>코치</span></label></fieldset>' +
+      field("loginName", "이름", "text", "username") +
+      field("loginPw", "비밀번호", "password", "current-password") +
+      '<div id="loginPw2Box">' + field("loginPw2", "비밀번호 확인", "password", "new-password") + "</div>" +
+      '<p class="lg-msg" id="loginMsg" role="alert"></p>' +
+      '<button class="btn" id="loginBtn" type="submit"></button>' +
+      '<p class="lg-switch"><span id="loginAsk"></span> <button class="linkbtn" id="loginSwitch" type="button"></button></p></form>';
+    document.body.appendChild(dlg);
+    el("loginClose").addEventListener("click", closeLogin);
+    dlg.addEventListener("click", function (e) { if (e.target === dlg) closeLogin(); });
+    el("loginSwitch").addEventListener("click", function () { setMode(mode === "in" ? "up" : "in"); el("loginName").focus(); });
+    el("loginForm").addEventListener("submit", function (e) { e.preventDefault(); submitLogin(); });
+    el("loginForm").addEventListener("input", function (e) { e.target.removeAttribute("aria-invalid"); setMsg(""); });
+    return dlg;
   }
-  function buildRoleTabs() {
-    var box = document.getElementById("roleGroups");
-    if (!box) return;
-    var users = getUsers(), html = "";
-    ["internal", "coach"].forEach(function (g) {
-      html += '<div class="role-group"><span class="rg-label">' + groupLabel(g) + "</span>" + '<div class="role-tabs">';
-      ids(g).forEach(function (id) {
-        var mine = users[id] && users[id].name;
-        var other = registeredByOther(id);
-        var nm = mine || (serverRec[id] && serverRec[id].name) || "";
-        html += '<button type="button" class="role-tab' + (other ? " taken" : "") + '" data-role="' + id + '" title="' + esc(label(id) + (other ? " · 등록됨" : "")) + '">' +
-          esc(nm || label(id)) + (nm ? "<small>" + esc(label(id)) + "</small>" : "<small>빈 자리</small>") + "</button>";
-      });
-      html += '<button type="button" class="role-tab role-new" data-new="' + g + '" title="다음 번호로 새 자리를 만듭니다">+ 새 자리</button>';
-      html += "</div></div>";
-    });
-    box.innerHTML = html;
+  function el(id) { return document.getElementById(id); }
+  function setMsg(t, at) {
+    el("loginMsg").textContent = t || "";
+    if (at) { el(at).setAttribute("aria-invalid", "true"); el(at).focus(); }
   }
-  function selectRole(id) {
-    selectedRole = id;
-    Array.prototype.forEach.call(document.querySelectorAll(".role-tab"), function (t) { t.classList.toggle("active", t.getAttribute("data-role") === id); });
-    var u = getUsers()[id], sv = serverRec[id];
-    var nameEl = document.getElementById("loginName"), pwEl = document.getElementById("loginPw");
-    nameEl.value = (u && u.name) || (sv && sv.name) || "";
-    nameEl.readOnly = !!sv && !u;   // 남이 등록한 자리는 이름을 바꾸지 못한다(비밀번호 확인 뒤 가능)
-    pwEl.placeholder = (u || sv) ? "비밀번호" : "새 비밀번호 (등록)";
-    pwEl.value = "";
+  function setMode(m) {
+    mode = m;
+    var up = m === "up";
+    el("loginTitle").textContent = up ? "평가자 등록" : "로그인";
+    el("loginSub").textContent = up ? "한 번 등록하면 어느 기기에서나 이름과 비밀번호로 로그인할 수 있습니다." : "평가하려면 로그인해 주세요.";
+    el("loginPw").setAttribute("autocomplete", up ? "new-password" : "current-password");
+    el("loginPw2Box").hidden = !up;
+    el("loginBtn").textContent = up ? "등록하기" : "로그인";
+    el("loginAsk").textContent = up ? "이미 등록하셨나요?" : "처음이신가요?";
+    el("loginSwitch").textContent = up ? "로그인" : "평가자 등록";
+    el("loginPw").value = el("loginPw2").value = "";
+    ["loginName", "loginPw", "loginPw2"].forEach(function (id) { el(id).removeAttribute("aria-invalid"); });
+    setMsg("");
   }
-  function setMsg(t) { var m = document.getElementById("loginMsg"); if (m) m.textContent = t || ""; }
   function openLogin() {
-    ensureModal();
-    load().then(function () {
-      buildRoleTabs();
-      selectRole(selectedRole || currentRole || ids("internal")[0] || ids()[0]);
-      setMsg("");
-      document.getElementById("loginBack").classList.add("show");
-      document.getElementById("loginName").focus();
-    });
+    ensureModal(); setMode("in");
+    if (!dlg.open) dlg.showModal();
+    el("loginName").focus();
   }
-  function closeLogin() { var b = document.getElementById("loginBack"); if (b) b.classList.remove("show"); }
-  function doLogin() {
-    var nm = document.getElementById("loginName").value.trim();
-    var pw = document.getElementById("loginPw").value;
-    setMsg("확인 중…");
-    login(selectedRole, nm, pw, ui.SB).then(function (err) {
-      if (err) { setMsg(err); return; }
+  function closeLogin() { if (dlg && dlg.open) dlg.close(); }
+  function submitLogin() {
+    var g = dlg.querySelector('[name="loginKind"]:checked').value, up = mode === "up", btn = el("loginBtn");
+    var nm = el("loginName").value.trim(), pw = el("loginPw").value;
+    if (btn.disabled) return;
+    if (!nm) return setMsg("이름을 넣어 주세요.", "loginName");
+    if (!pw) return setMsg("비밀번호를 넣어 주세요.", "loginPw");
+    if (up && pw.length < 4) return setMsg("비밀번호는 4자 이상으로 정해 주세요.", "loginPw");
+    if (up && pw !== el("loginPw2").value) return setMsg("비밀번호 확인이 다릅니다. 다시 넣어 주세요.", "loginPw2");
+    btn.disabled = true; btn.textContent = up ? "등록하는 중…" : "확인하는 중…";
+    (up ? signUp : signIn)(g, nm, pw).then(function (err) {
+      btn.disabled = false; btn.textContent = up ? "등록하기" : "로그인";
+      if (err) { setMsg(err, /비밀번호가/.test(err) ? "loginPw" : /이름/.test(err) ? "loginName" : null); return; }
       closeLogin(); updateAuthBar();
       if (ui.onChange) ui.onChange(currentRole);
     });
@@ -239,7 +243,7 @@
     } else {
       bar.classList.remove("on");
       st.textContent = ui.guestNote || "보기만 하는 중입니다. 점수를 넣을 때 로그인하면 됩니다.";
-      btn.textContent = "평가자 로그인";
+      btn.textContent = "로그인";
     }
   }
   var mounted = false;
@@ -249,21 +253,6 @@
     if (ui.SB) lastSB = ui.SB;
     if (mounted) { updateAuthBar(); return; }
     mounted = true;
-    var back = ensureModal();
-    back.addEventListener("click", function (e) {
-      if (e.target === back) { closeLogin(); return; }
-      var t = e.target.closest ? e.target.closest("button") : null;
-      if (!t) return;
-      if (t.id === "loginClose" || t.id === "loginSkip") { closeLogin(); return; }
-      if (t.id === "loginBtn") { doLogin(); return; }
-      if (t.getAttribute("data-new")) { var nid = nextId(t.getAttribute("data-new")); ensure(nid); buildRoleTabs(); selectRole(nid); setMsg(label(nid) + " 자리를 만들었습니다. 이름과 새 비밀번호를 입력하세요."); return; }
-      if (t.getAttribute("data-role")) { selectRole(t.getAttribute("data-role")); setMsg(""); }
-    });
-    back.addEventListener("keydown", function (e) {
-      if (e.key !== "Enter") return;
-      if (e.target.id === "loginName") { e.preventDefault(); document.getElementById("loginPw").focus(); }
-      else if (e.target.id === "loginPw") { e.preventDefault(); doLogin(); }
-    });
     var authBtn = document.getElementById("authBtn");
     if (authBtn) authBtn.addEventListener("click", function () {
       if (currentRole) { logout(); updateAuthBar(); if (ui.onChange) ui.onChange(null); }
@@ -273,8 +262,8 @@
   }
 
   window.EvalRoles = {
-    hash: hash, group: group, groupLabel: groupLabel, label: label, name: name, ids: ids, ensure: ensure, nextId: nextId,
-    validId: validId, current: current, isCoach: isCoach, hidesOthers: hidesOthers, canSee: canSee, blend: blend, registeredByOther: registeredByOther,
-    load: load, login: login, logout: logout, mountUI: mountUI, openLogin: openLogin, closeLogin: closeLogin, updateAuthBar: updateAuthBar
+    hash: hash, group: group, groupLabel: groupLabel, label: label, name: name, ids: ids, ensure: ensure,
+    validId: validId, current: current, isCoach: isCoach, hidesOthers: hidesOthers, canSee: canSee, blend: blend,
+    load: load, signIn: signIn, signUp: signUp, logout: logout, mountUI: mountUI, openLogin: openLogin, closeLogin: closeLogin, updateAuthBar: updateAuthBar
   };
 })();

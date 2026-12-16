@@ -335,7 +335,7 @@
     return SB.from("evaluations").select("*").then(function (res) {
       if (res.error) throw res.error;
       var rows = (res.data || []).filter(function (row) { return isRole(row.evaluator); });
-      rows.forEach(function (row) { ER.ensure(row.evaluator); if (row.evaluator_name) serverNames[row.evaluator] = row.evaluator_name; });
+      rows.forEach(function (row) { ER.ensure(row.evaluator, row.evaluator_name); if (row.evaluator_name) serverNames[row.evaluator] = row.evaluator_name; });
       function applyRow(i, row) {
         var person = row.evaluator;
         var sc = row.scores || {}, rs = row.reasons || {};
@@ -649,7 +649,7 @@
       ' value="' + (v == null ? "" : esc(v)) + '" /></span>';
   }
   function rateText(r) { return r == null ? "–" : fmt2(r); }
-  // 점수표: AI → 다른 평가자 → 내 점수(입력칸). 로그인 전에는 마지막 줄이 '내 점수 넣기' 버튼
+  // 점수표: AI → 다른 평가자 → 내 점수(입력칸). 로그인 전에는 마지막 줄이 '평가' 버튼
   function matrixHTML(i, w) {
     var cur = ER.current(), html = '<div class="mx-row mx-head"><span></span>';
     AXES.forEach(function (a) { html += '<span class="mx-v">' + a + "</span>"; });
@@ -668,7 +668,7 @@
       AXES.forEach(function (a) { html += inputCell(i, cur, a); });
       html += '<span class="mx-r" id="rate-' + i + "-" + cur + '">' + rateText(personRating(scoresOf(i, cur))) + "</span></div>";
     } else {
-      html += '<button type="button" class="mx-add" data-i="' + i + '">내 점수 넣기</button>';
+      html += '<button type="button" class="mx-add" data-i="' + i + '" aria-label="' + esc(w.콘텐츠명) + ' 평가">평가</button>';
     }
     return html;
   }
@@ -1028,6 +1028,7 @@
       el.setAttribute("aria-invalid", bad);
       if (!isRole(p)) return;
       if (bad) { toast("점수는 0~10 사이로 넣어 주세요. 이 값은 저장되지 않았습니다.", "err"); return; }
+      if (document.getElementById("toast").classList.contains("err")) document.getElementById("toast").className = "toast";   // 고쳤으면 오류 안내를 바로 치운다
       scoresOf(i, p)[a] = (el.value === "") ? null : el.value;
       persist();
       schedulePush(i, p);
